@@ -1,0 +1,34 @@
+# Stone Casey, a sundial
+
+A portfolio that is also a working sundial. The tall stone casts a shadow, and the
+stone it lands on is the page you read. It opens at the visitor's local time, with
+the moon standing in for the sun after dark.
+
+    npm install
+    npm run dev       # http://localhost:5173
+    npm run build     # static site in dist/, runs on any host
+
+There are no runtime libraries. The scene is one WebGL 2 fragment shader.
+
+| To change | Edit |
+| --- | --- |
+| The words and links | `index.html` |
+| Colors for each time of day, and the alternate palettes | `src/palettes.ts` |
+| Stones, landscape, water, sky | `src/scene.frag` |
+| Crow and numerals, pixel by pixel | `src/sprites.ts` |
+| The notes the stones play | `src/sound.ts` |
+| Dial, dragging, layout, the ending | `src/main.ts` |
+
+## Things to find
+
+- Drag, scroll or use the arrow keys to move the sun. Keys 1 to 5 jump to a stone.
+- Click a stone to hear its note, the water to make ripples, or the crow to annoy it.
+- Let the shadow rest on all five stones. Then strike the tall one.
+- At noon the sun lines up with the eye of the stone.
+
+In development, `dev.set(17.4)` in the console jumps to an hour and `dev.seen(5)` triggers the ending.
+
+"Just the words" shows a plain page. The same page appears if WebGL 2 is missing.
+Reduced-motion settings are respected.
+
+Fonts: Jacquard 24 and DotGothic16, both under the SIL Open Font License.

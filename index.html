@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stone Casey</title>
+<meta name="description" content="Stone Casey is an integration engineer who takes freelance full stack work. This is a sundial.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23e9ae9a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23fff5dc' d='M9 2h4v4H9z'/%3E%3Cpath fill='%23191a26' d='M0 13h16v3H0zM5 4h1V3h3v10H5z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main>
+  <div id="stage">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <canvas id="sprites" aria-hidden="true"></canvas>
+  </div>
+
+  <header>
+    <h1><span>Stone</span> <span>Casey</span></h1>
+    <p id="role">Integration engineer by day. Freelance full stack developer when the sun goes down.</p>
+  </header>
+
+  <nav id="dial" aria-label="Hour stones"></nav>
+
+  <div id="pages">
+    <article data-hour="VIII">
+      <h2>Integration</h2>
+      <p>My day job is introducing systems that were never meant to meet, then staying until they get along.</p>
+    </article>
+    <article data-hour="X">
+      <h2>For hire</h2>
+      <p>I also take on freelance full stack work: the page you see, the server behind it and the wiring in between.</p>
+    </article>
+    <article data-hour="XII">
+      <h2>How to read this</h2>
+      <p>It’s a sundial. The tall stone’s shadow picks the page. Let it rest on all five and see what happens.</p>
+    </article>
+    <article data-hour="II">
+      <h2>Games</h2>
+      <p>I love making games and the look of old ones, so this whole place is drawn live in sixteen colors. Strike the stones. They’re tuned.</p>
+    </article>
+    <article data-hour="IV">
+      <h2>Say hello</h2>
+      <p>Need something built, or just want to talk about games? <a href="https://www.linkedin.com/in/stone-casey-3145592ab/">Find me on LinkedIn</a>.</p>
+    </article>
+    <article id="secret" hidden>
+      <h2>All five connected</h2>
+      <p>That’s the job, more or less. Strike the tall stone to put it back together.</p>
+    </article>
+  </div>
+
+  <p id="hint" aria-hidden="true">Drag me</p>
+
+  <div id="tools">
+    <button id="now" type="button" title="Return to your local time"></button>
+    <button id="look" type="button" title="Change the palette"></button>
+    <button id="sound" type="button" aria-pressed="true">Sound on</button>
+    <button id="plain" type="button" aria-pressed="false">Just the words</button>
+  </div>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
