@@ -1,6 +1,12 @@
 /** Created on the first click, because browsers block audio before one. */
 let ac: AudioContext | undefined;
 let out: GainNode;
+
+/** Carries the wind and waves, which skip the echo. */
+let air: GainNode;
+
+/** Whether the scene is in view, and so should be heard. */
+let outdoors = true;
 let on = true;
 
 /** Volume from 0 to 10. */
@@ -8,6 +14,174 @@ let loud = 5;
 
 /** Pitch of each hour stone in hertz, in D minor pentatonic. */
 const NOTES = [293.66, 349.23, 392, 440, 523.25];
+
+/** Loudness of the wind and waves next to the stones. Raise it for more weather. */
+const WEATHER = 1.2;
+
+/** Loudness of the crickets next to the wind. */
+const CRICKETS = 0.022;
+
+/** Carries the crickets, which come and go with the hour. */
+let field: GainNode;
+let chirping = false;
+
+/** Brings the crickets in or sends them away, over a few seconds. */
+export function setCrickets(v: boolean) {
+  if (v === chirping) return;
+  chirping = v;
+  if (ac) field.gain.setTargetAtTime(v ? 1 : 0, ac.currentTime, 0.8);
+}
+
+/**
+ * Starts one cricket, which chirps in short runs and then rests.
+ *
+ * @param a - Audio context.
+ * @param pitch - Pitch in hertz.
+ * @param side - Position from left to right, -1 to 1.
+ * @param gain - Volume next to the other crickets, 0 to 1.
+ */
+function startCricket(a: AudioContext, pitch: number, side: number, gain: number) {
+  const pan = a.createStereoPanner();
+  pan.pan.value = side;
+  pan.connect(field);
+  let left = 0;
+  const chirp = () => {
+    if (chirping && outdoors && on && a.state === 'running') {
+      const t = a.currentTime + 0.03;
+      const osc = a.createOscillator();
+      const g = a.createGain();
+      osc.frequency.value = pitch * (0.99 + Math.random() * 0.02);
+      g.gain.setValueAtTime(0, t);
+      // three quick strokes of the wings
+      for (let i = 0; i < 3; i++) {
+        const at = t + i * 0.036;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(CRICKETS * gain * (0.7 + i * 0.15), at + 0.008);
+        g.gain.linearRampToValueAtTime(0, at + 0.024);
+      }
+      osc.connect(g).connect(pan);
+      osc.start(t);
+      osc.stop(t + 0.12);
+      osc.onended = () => g.disconnect();
+    }
+    if (left <= 0) left = 2 + Math.floor(Math.random() * 3);
+    left--;
+    setTimeout(chirp, left ? 480 + Math.random() * 120 : 12000 + Math.random() * 18000);
+  };
+  setTimeout(chirp, 1000 + Math.random() * 14000);
+}
+
+/** Eases the wind and waves to the volume they should have now. */
+function setAir(seconds: number) {
+  if (ac) air.gain.setTargetAtTime(on && outdoors ? (loud / 10) * WEATHER : 0, ac.currentTime, seconds);
+}
+
+/** Starts the wind and waves, which never stop but may be silent. */
+function startAir(a: AudioContext) {
+  air = a.createGain();
+  air.gain.value = 0;
+  air.connect(a.destination);
+
+  field = a.createGain();
+  field.gain.value = chirping ? 1 : 0;
+  field.connect(air);
+  startCricket(a, 4300, -0.6, 1);
+  startCricket(a, 4750, 0.5, 0.7);
+  startCricket(a, 3950, 0.1, 0.4);
+
+  // white noise has no audible seam when it loops
+  const noise = a.createBuffer(1, a.sampleRate * 5, a.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+  /** Plays the noise through a filter, from a random point so that layers differ. */
+  const layer = (type: BiquadFilterType, freq: number, q: number, gain: number, to: AudioNode) => {
+    const src = a.createBufferSource();
+    const f = a.createBiquadFilter();
+    const g = a.createGain();
+    src.buffer = noise;
+    src.loop = true;
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    g.gain.value = gain;
+    src.connect(f).connect(g).connect(to);
+    src.start(0, Math.random() * 5);
+    return { src, freq: f.frequency, gain: g.gain };
+  };
+
+  /** Drifts a value up and down around its setting. */
+  const sway = (what: AudioParam, hz: number, depth: number) => {
+    const lfo = a.createOscillator();
+    const g = a.createGain();
+    lfo.frequency.value = hz;
+    g.gain.value = depth;
+    lfo.connect(g).connect(what);
+    lfo.start();
+  };
+
+  // wind: a low body and a thin whistle, in gusts whose periods never line up
+  const body = layer('lowpass', 260, 0.6, 0.13, air);
+  sway(body.freq, 0.071, 90);
+  sway(body.gain, 0.043, 0.045);
+  sway(body.gain, 0.113, 0.03);
+  const whistle = layer('bandpass', 620, 5, 0.035, air);
+  sway(whistle.freq, 0.059, 170);
+  sway(whistle.gain, 0.083, 0.02);
+  sway(whistle.gain, 0.031, 0.013);
+
+  /** Plays one wave: a swell that breaks, then foam drawing back. */
+  const wave = () => {
+    if (a.state === 'running') {
+      const t = a.currentTime + 0.05;
+      const size = 0.6 + Math.random() * 0.4;
+      const rise = 1.8 + Math.random() * 1.2;
+      const end = t + rise + 6;
+      const side = a.createStereoPanner();
+      side.pan.value = Math.random() * 1.2 - 0.6;
+      side.connect(air);
+
+      const swell = layer('lowpass', 180, 0.5, 0, side);
+      swell.gain.setValueAtTime(0, t);
+      swell.gain.linearRampToValueAtTime(0.1 * size, t + rise * 0.7);
+      swell.gain.linearRampToValueAtTime(0.3 * size, t + rise);
+      swell.gain.setTargetAtTime(0, t + rise + 0.15, 1.1);
+      swell.freq.setValueAtTime(180, t);
+      swell.freq.exponentialRampToValueAtTime(1100 * size, t + rise);
+      swell.freq.setTargetAtTime(240, t + rise + 0.1, 0.9);
+
+      const foam = layer('highpass', 1900, 0.4, 0, side);
+      foam.gain.setValueAtTime(0, t + rise * 0.7);
+      foam.gain.linearRampToValueAtTime(0.045 * size, t + rise + 0.25);
+      foam.gain.setTargetAtTime(0, t + rise + 0.4, 1.3);
+
+      swell.src.stop(end);
+      foam.src.stop(end);
+      foam.src.onended = () => side.disconnect();
+    }
+    setTimeout(wave, 5500 + Math.random() * 5000);
+  };
+  setTimeout(wave, 1200);
+}
+
+/** Turns the wind and waves on when the scene is in view and off when it is not. */
+export function setOutdoors(v: boolean) {
+  outdoors = v;
+  setAir(0.15);
+}
+
+// browsers allow sound only after a click or key press, so the first one starts the wind
+const wake = () => {
+  if (on) start();
+  if (ac?.state === 'running') for (const e of ['pointerup', 'keydown']) removeEventListener(e, wake);
+};
+for (const e of ['pointerup', 'keydown']) addEventListener(e, wake);
+
+// silence in a background tab
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) void ac?.suspend();
+  else void ac?.resume();
+});
 
 /** Creates the audio context and its echo if needed, then resumes it. */
 function start() {
@@ -26,6 +200,8 @@ function start() {
     echo.connect(soft).connect(back).connect(echo);
     back.connect(ac.destination);
     out.gain.value = loud / 10;
+    startAir(ac);
+    setAir(1.5);
   }
   void ac.resume();
   return ac;
@@ -44,6 +220,7 @@ export const level = () => loud;
 export function setLevel(v: number) {
   loud = Math.min(10, Math.max(0, v));
   if (ac && on) out.gain.setTargetAtTime(loud / 10, ac.currentTime, 0.02);
+  setAir(0.05);
 }
 
 /**
@@ -53,7 +230,9 @@ export function setLevel(v: number) {
  */
 export function toggle() {
   on = !on;
+  if (on) start();
   if (ac) out.gain.setTargetAtTime(on ? loud / 10 : 0, ac.currentTime, 0.02);
+  setAir(0.1);
   return on;
 }
 
@@ -123,6 +302,49 @@ export function strike(i: number, delay = 0) {
   partial(a, f * 5.404, t, 0.06, long * 0.16);
   partial(a, f * 8.933, t, 0.03, long * 0.08);
   burst(a, t, 0.05, i < 0 ? 500 : 2400, 0.5);
+}
+
+/**
+ * Plays a project leaving its slot, or going back: a springy hop, then a rising or falling chime.
+ *
+ * @param opening - Whether the project is being picked up.
+ * @param ms - Length of the animation it goes with, in milliseconds.
+ */
+export function pocket(opening: boolean, ms: number) {
+  if (!on || (!ac && !navigator.userActivation?.hasBeenActive)) return;
+  const a = start();
+  const t = a.currentTime;
+  const s = ms / 1000;
+
+  /** Slides a soft chip tone from one pitch to another. */
+  const slide = (from: number, to: number, at: number, length: number, gain: number) => {
+    const osc = a.createOscillator();
+    const lp = a.createBiquadFilter();
+    const g = a.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(from, at);
+    osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    lp.type = 'lowpass';
+    lp.frequency.value = 1500;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.01);
+    g.gain.linearRampToValueAtTime(0, at + length);
+    osc.connect(lp).connect(g).connect(out);
+    osc.start(at);
+    osc.stop(at + length);
+  };
+  // the chime uses the stones' own scale, so it is in tune with them
+  const chime = [587.33, 698.46, 880, 1174.66];
+  if (opening) {
+    slide(196, 523, t + 0.1 * s, 0.17 * s, 0.13);
+    slide(262, 784, t + 0.42 * s, 0.26 * s, 0.08);
+    chime.forEach((f, i) => partial(a, f, t + 0.7 * s + i * 0.055, 0.11, 0.7));
+  } else {
+    [...chime].reverse().forEach((f, i) => partial(a, f, t + i * 0.055, 0.09, 0.4));
+    slide(784, 262, t + 0.26 * s, 0.3 * s, 0.08);
+    slide(523, 196, t + 0.73 * s, 0.17 * s, 0.13);
+    burst(a, t + 0.92 * s, 0.03, 900, 0.4);
+  }
 }
 
 /** Plays the clink of a coin. */

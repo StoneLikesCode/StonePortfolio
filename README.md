@@ -16,7 +16,7 @@ There are no runtime libraries. The scene is one WebGL 2 fragment shader.
 | Colors for each time of day, and the alternate palettes | `src/palettes.ts` |
 | Stones, landscape, water, sky | `src/scene.frag` |
 | Crow and numerals, pixel by pixel | `src/sprites.ts` |
-| The notes the stones play | `src/sound.ts` |
+| The notes the stones play, the wind, the waves and the crickets | `src/sound.ts` |
 | The playable Remote 95 | `src/remote95.ts`, `src/remote95.css`, `src/icons95.ts` |
 | Dial, dragging, layout, the ending | `src/main.ts` |
 
