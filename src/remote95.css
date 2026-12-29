@@ -1,0 +1,136 @@
+/* Remote 95, after the stylesheet in remote95.py. These colors ignore the sundial's palette on purpose. */
+#desk { position: absolute; inset: 0; pointer-events: none; color: #000; font: 11px/1.25 'MS Sans Serif', 'Microsoft Sans Serif', Tahoma, Arial, sans-serif; }
+#desk[hidden], #desk [hidden] { display: none; }
+#desk canvas { position: static; width: 32px; height: 32px; flex: none; }
+#desk :is(button, select) { font: inherit; color: #000; border: 0; border-radius: 0; background: #c0c0c0; cursor: pointer; }
+#desk :is(.key, .panel, [data-key], .shut, select) {
+  box-shadow: inset -1px -1px #000, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+}
+#desk :is([data-key], .shut):active { box-shadow: inset 1px 1px #000, inset -1px -1px #fff, inset 2px 2px #808080, inset -2px -2px #dfdfdf; }
+#desk [data-key]:active > * { translate: 1px 1px; }
+#desk :focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+#desk > :focus-visible { outline: 0; }
+
+#remote95, #readme95 { pointer-events: auto; position: absolute; }
+#remote95 { width: 292px; right: 24px; top: max(8px, 50% - 360px); padding: 8px 8px 9px; background: #000; outline: 1px solid #808080; user-select: none; -webkit-user-select: none; }
+.wordart { font: 700 25px/1.1 'Comic Sans MS', 'Comic Neue', cursive; text-align: center; white-space: pre; }
+.wordart :nth-child(6n + 1) { color: #f00; }
+.wordart :nth-child(6n + 2) { color: #ff8000; }
+.wordart :nth-child(6n + 3) { color: #ff0; }
+.wordart :nth-child(6n + 4) { color: #0f0; }
+.wordart :nth-child(6n + 5) { color: #0ff; }
+.wordart :nth-child(6n) { color: #f0f; }
+:is(.marquee, .footer p, .lcd) { background: #000; }
+.marquee { height: 21px; padding: 3px 4px; overflow: hidden; white-space: pre; color: #ff0; font: 700 12px/15px 'Courier New', Courier, monospace; }
+.panel { padding: 4px; background: #c0c0c0; }
+.caption { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 3px; color: #fff; background: linear-gradient(to right, #000080, #1084d0); font-weight: 700; touch-action: none; }
+#desk .caption canvas { width: 16px; height: 16px; }
+#desk .shut { position: relative; margin-left: auto; width: 18px; height: 16px; padding: 0; font: 700 14px/14px Arial, sans-serif; }
+#desk .shut::after { content: ''; position: absolute; inset: -14px -10px -12px -14px; }
+#remote95 fieldset { margin: 4px 1px 0; padding: 1px 6px 6px; border: 1px solid #808080; box-shadow: inset 1px 1px #fff, 1px 1px #fff; display: grid; gap: 5px; }
+#remote95 legend { padding: 0 3px; color: #000080; font-weight: 700; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#desk [data-key] { display: grid; justify-items: center; align-content: center; height: 52px; padding: 0; touch-action: manipulation; }
+.pad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-areas: '. u .' 'l o r' '. d .'; gap: 2px; justify-content: center; }
+#desk .pad button { height: 42px; }
+.pad span { display: none; }
+.pad :nth-child(1) { grid-area: u; }
+.pad :nth-child(2) { grid-area: l; }
+.pad :nth-child(3) { grid-area: o; }
+.pad :nth-child(4) { grid-area: r; }
+.pad :nth-child(5) { grid-area: d; }
+#desk .pad button > * { grid-area: auto; }
+.pad [data-key='OK'] span { display: block; font-size: 14px; font-weight: 700; }
+.apps { display: flex; gap: 5px; align-items: center; }
+.apps select { flex: 1; height: 30px; padding: 0 6px; }
+.status { margin: 5px 1px 0; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; }
+.footer { display: flex; align-items: center; gap: 7px; padding-top: 7px; color: #ff0; font-size: 10.5px; }
+.lcd { margin-left: auto; padding: 3px 4px; color: #ff0; font: 700 13px/1.2 'Courier New', Courier, monospace; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; }
+
+#readme95 { left: 24px; top: 27%; width: 292px; }
+#readme95 .text { margin-top: 3px; padding: 8px 9px 10px; background: #fff; box-shadow: inset 1px 1px #808080, inset -1px -1px #dfdfdf, inset 2px 2px #000; font: 13px/1.4 'Lucida Console', 'Courier New', monospace; }
+#readme95 .text > * + * { margin-top: 9px; }
+#readme95 a { color: #00f; text-decoration-color: currentColor; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+#readme95 a:hover { color: #fff; background: #000080; }
+
+/* the remote takes the tagline's corner */
+.remote #role { visibility: hidden; }
+@media (min-width: 1500px) and (min-height: 860px) { #remote95, #readme95 { zoom: 1.25; } }
+@media (min-width: 2100px) and (min-height: 1300px) { #remote95, #readme95 { zoom: 1.75; } }
+
+/* no room for two windows: one scrolling column */
+@media (max-width: 1099px), (max-height: 639px) {
+  #desk { left: auto; width: 292px; right: 12px; padding: 8px 0; overflow-y: auto; pointer-events: auto; scrollbar-width: none; }
+  #desk > * { position: static; width: auto; }
+  #readme95 { margin-top: 10px; }
+}
+
+/* upright screens: the picture slides up and the remote sits below it */
+.tall #desk { inset: auto 0 0; width: auto; height: 63vh; padding: 0 0 12px; overflow-y: auto; pointer-events: auto; background: #000; }
+.tall #desk > * { position: static; width: 100%; max-width: 420px; margin-inline: auto; outline: 0; }
+.tall #desk .wordart { display: none; }
+.tall #desk [data-key] { height: 50px; }
+.tall #desk .pad { grid-template-columns: repeat(3, 58px); }
+.tall #desk .pad button { height: 44px; }
+.tall #desk .apps select { height: 40px; font-size: 16px; }
+.tall #readme95 { margin-top: 10px; }
+.flyer { pointer-events: none; will-change: transform; }
+.tall :is(#stage, #dial) { transition: transform .4s ease-in-out; }
+.remote.tall :is(#stage, #dial) { transform: translateY(calc(-1 * var(--lift))); }
+.remote.tall :is(header, #pages, #tools, #hint) { visibility: hidden; }
+.remote.tall #pages article { visibility: hidden; }
+
+/* the picture tube: two shutters meet at a bright line, which then shrinks to nothing */
+#tube { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#tube::before, #tube::after { content: ''; position: absolute; left: 0; right: 0; height: 50%; background: #000; transform: scaleY(0); transition: transform .16s ease-in; }
+#tube::before { top: 0; transform-origin: top; }
+#tube::after { bottom: 0; transform-origin: bottom; }
+#tube i { position: absolute; z-index: 1; left: 0; right: 0; top: calc(50% - 2px); height: 4px; background: #fff; opacity: 0; }
+.tvoff #tube { pointer-events: auto; }
+.tvoff #tube::before, .tvoff #tube::after { transform: none; }
+.tvoff #tube i { animation: tube .5s .1s ease-in; }
+@keyframes tube { 0%, 30% { opacity: 1; transform: none; } 90% { opacity: 1; transform: scaleX(.006); } 100% { opacity: 0; transform: scaleX(.006); } }
+
+/* Beside "Things I make": published projects on the right, secrets on the left.
+   They take no space in the layout, so the picture keeps its framing. */
+.items { position: absolute; top: 0; display: flex; gap: 8px; font: 16px/1 DotGothic16, monospace; white-space: nowrap; }
+.projects { left: calc(50% + 12em * var(--k)); }
+.secrets { right: calc(50% + 12em * var(--k)); color: color-mix(in srgb, var(--light) 65%, var(--dark)); }
+.items { --k: calc(var(--text-n, 24) / 16); }
+.items p { position: absolute; bottom: calc(100% + 8px); left: 0; }
+.projects p { color: var(--ember-text, var(--ember)); }
+.items button { display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border: 3px solid var(--light); background: none; font: inherit; color: inherit; cursor: pointer; }
+.secrets button { width: 44px; height: 44px; border: 2px dashed; }
+.items button:hover, .items [aria-pressed='true'] { border-color: var(--ember); }
+.items canvas { position: static; width: 48px; height: 48px; }
+.secrets canvas { width: 32px; height: 32px; }
+.items button:hover canvas { translate: 0 -3px; }
+/* a slot is empty while its item is out */
+.items [aria-pressed='true'] canvas { visibility: hidden; }
+.items span { position: absolute; top: calc(100% + 7px); left: 0; }
+/* secrets are only named when pointed at */
+.secrets button:not(:hover, :focus-visible) span { visibility: hidden; }
+
+.secrets #coin[aria-pressed='true'] span { visibility: visible; }
+.secrets:has(#relic:is(:hover, :focus-visible)) #coin span { visibility: hidden; }
+
+/* upright screens: one row above the heading, with the words beside the slots */
+.tall .items { top: auto; bottom: calc(100% + 6px); font-size: 14px; }
+.tall .projects { left: calc(50% - 160px); padding-left: 72px; }
+.tall .secrets { right: calc(50% - 160px); padding-left: 78px; gap: 6px; }
+.tall .projects button { width: 46px; height: 46px; }
+.tall .items canvas { width: 32px; height: 32px; }
+.tall .items p { bottom: auto; top: 6px; }
+.tall .items span { top: 26px; }
+
+@media (min-width: 2100px) and (min-height: 1300px) {
+  .items { font-size: 24px; --k: calc(var(--text-n, 24) / 24); }
+  .projects button { width: 80px; height: 80px; border-width: 5px; }
+  .projects canvas { width: 64px; height: 64px; }
+  .secrets button { width: 60px; height: 60px; border-width: 4px; }
+  .secrets canvas { width: 48px; height: 48px; }
+}
+.words { display: none; }
+.plain .words { display: block; margin-top: 12px; }
+.plain :is(#desk, #tube, .items) { display: none; }
+@media (prefers-reduced-motion: reduce) { .tvoff #tube i { animation: none; } }

@@ -17,6 +17,7 @@ There are no runtime libraries. The scene is one WebGL 2 fragment shader.
 | Stones, landscape, water, sky | `src/scene.frag` |
 | Crow and numerals, pixel by pixel | `src/sprites.ts` |
 | The notes the stones play | `src/sound.ts` |
+| The playable Remote 95 | `src/remote95.ts`, `src/remote95.css`, `src/icons95.ts` |
 | Dial, dragging, layout, the ending | `src/main.ts` |
 
 ## Things to find
@@ -24,6 +25,8 @@ There are no runtime libraries. The scene is one WebGL 2 fragment shader.
 - Drag, scroll or use the arrow keys to move the sun. Keys 1 to 5 jump to a stone.
 - Click a stone to hear its note, the water to make ripples, or the crow to annoy it.
 - Let the shadow rest on all five stones. Then strike the tall one.
+- Pick up the remote beside "Things I make", or go straight to it at `#remote95`. The sundial is its TV.
+- Click the coin beside "Things I make", but keep an eye on the crow. It is the one who strikes the stones, and it will not while it has the coin. The other secret tracks the stones you have lit.
 - At noon the sun lines up with the eye of the stone.
 
 In development, `dev.set(17.4)` in the console jumps to an hour and `dev.seen(5)` triggers the ending.

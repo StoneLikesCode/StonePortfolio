@@ -3,6 +3,9 @@ let ac: AudioContext | undefined;
 let out: GainNode;
 let on = true;
 
+/** Volume from 0 to 10. */
+let loud = 5;
+
 /** Pitch of each hour stone in hertz, in D minor pentatonic. */
 const NOTES = [293.66, 349.23, 392, 440, 523.25];
 
@@ -22,7 +25,7 @@ function start() {
     out.connect(echo);
     echo.connect(soft).connect(back).connect(echo);
     back.connect(ac.destination);
-    out.gain.value = 0.5;
+    out.gain.value = loud / 10;
   }
   void ac.resume();
   return ac;
@@ -31,6 +34,18 @@ function start() {
 /** Whether sound is on and the browser allows it to play. */
 export const ready = () => on && !!ac;
 
+/** Whether sound is on. */
+export const isOn = () => on;
+
+/** Volume from 0 to 10. */
+export const level = () => loud;
+
+/** Sets the volume, limited to 0 to 10. */
+export function setLevel(v: number) {
+  loud = Math.min(10, Math.max(0, v));
+  if (ac && on) out.gain.setTargetAtTime(loud / 10, ac.currentTime, 0.02);
+}
+
 /**
  * Turns sound on or off.
  *
@@ -38,7 +53,7 @@ export const ready = () => on && !!ac;
  */
 export function toggle() {
   on = !on;
-  if (ac) out.gain.setTargetAtTime(on ? 0.5 : 0, ac.currentTime, 0.02);
+  if (ac) out.gain.setTargetAtTime(on ? loud / 10 : 0, ac.currentTime, 0.02);
   return on;
 }
 
@@ -108,6 +123,21 @@ export function strike(i: number, delay = 0) {
   partial(a, f * 5.404, t, 0.06, long * 0.16);
   partial(a, f * 8.933, t, 0.03, long * 0.08);
   burst(a, t, 0.05, i < 0 ? 500 : 2400, 0.5);
+}
+
+/** Plays the clink of a coin. */
+export function clink() {
+  if (!on) return;
+  const a = start();
+  partial(a, 2093, a.currentTime, 0.12, 0.25);
+  partial(a, 3136, a.currentTime + 0.07, 0.12, 0.6);
+}
+
+/** Plays the click of a plastic button. */
+export function click() {
+  if (!on) return;
+  const a = start();
+  burst(a, a.currentTime, 0.02, 3200, 0.35);
 }
 
 /** Plays the slow chord that accompanies the eclipse. */
