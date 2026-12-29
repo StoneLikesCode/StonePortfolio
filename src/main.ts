@@ -647,7 +647,7 @@ function setPlain(on: boolean) {
   if (!on) layout();
 }
 $('plain').addEventListener('click', () => {
-  remote.close();
+  remote.close(true);
   setPlain(!root.classList.contains('plain'));
 });
 

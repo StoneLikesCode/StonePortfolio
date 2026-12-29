@@ -175,7 +175,7 @@ export function plugIn(tv: TV) {
       window.open(document.querySelector<HTMLAnchorElement>('.links a[href*="youtube.com"]')!.href, '_blank', 'noopener');
     },
     MENU: () => {
-      close();
+      close(true);
       tv.words();
     },
     REWIND: () => jump(() => tv.skip(-6)),
@@ -251,9 +251,75 @@ export function plugIn(tv: TV) {
     });
   }
 
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** Animations between the slot and the window, while they run. */
+  let flight: Animation[] | undefined;
+
+  /** What to do when the {@link flight} ends. */
+  let arrive = () => {};
+
+  /**
+   * Bounces the icon out of its slot and grows it into the window, or the reverse.
+   *
+   * @remarks
+   * Both directions share one set of keyframes. Changing direction midway turns the flight around.
+   *
+   * @param out - Whether the remote is leaving the slot.
+   * @param done - Called on arrival.
+   */
+  function fly(out: boolean, done: () => void) {
+    arrive = done;
+    if (flight) return flight.forEach((a) => a.reverse());
+    if (still.matches) return done();
+
+    const sheet = root.classList.contains('tall');
+    const to = (sheet ? desk : win).getBoundingClientRect();
+    const size = item.querySelector('canvas')!.getBoundingClientRect();
+    // from another page the slot is out of sight, so the icon grows from nothing in place
+    const near = item.closest('article')!.classList.contains('on') && size.width > 0;
+    const w = size.width || 48;
+    const [x1, y1] = [to.left + to.width / 2, to.top + to.height / 2];
+    const [x0, y0, s] = near ? [size.left + w / 2, size.top + w / 2, 1] : [x1, y1, 0.01];
+    // the drawing is 10 by 15 pixels of its 16 by 16 grid, and ends up the shape of the window
+    const tall = (to.height / w) * (16 / 15);
+    const wide = sheet ? tall : (to.width / w) * (16 / 10);
+
+    const icon = paint(ICONS.remote);
+    icon.className = 'flyer';
+    icon.style.width = icon.style.height = `${w}px`;
+    desk.after(icon);
+    const pose = (x: number, y: number, sx: number, sy = sx) =>
+      `translate(${x - w / 2}px, ${y - w / 2}px) scale(${sx}, ${sy})`;
+    const time = { duration: near ? 950 : 600, fill: 'both', direction: out ? 'normal' : 'reverse' } as const;
+    flight = [
+      icon.animate([
+        { transform: pose(x0, y0, s), easing: 'ease-out' },
+        { offset: 0.1, transform: pose(x0, y0 + 5 * s, 1.2 * s, 0.75 * s), easing: 'cubic-bezier(.2, .7, .4, 1)' },
+        { offset: 0.28, transform: pose(x0, y0 - 62 * s, 1.3 * s, 1.5 * s), easing: 'cubic-bezier(.6, 0, .8, .4)' },
+        { offset: 0.42, transform: pose(x0, y0 - 22 * s, 1.6 * s, 1.1 * s), easing: 'cubic-bezier(.3, 0, .3, 1)' },
+        { offset: 0.74, transform: pose(x1, y1, wide * 1.06, tall * 1.06), opacity: 1, easing: 'ease-in-out' },
+        { offset: 0.84, transform: pose(x1, y1, wide * 0.96, tall * 0.96), opacity: 1 },
+        { transform: pose(x1, y1, wide, tall), opacity: 0 },
+      ], time),
+      ...(sheet
+        ? [desk.animate([{ translate: '0 100%' }, { offset: 0.42, translate: '0 100%', easing: 'ease-out' }, { offset: 0.8, translate: '0 0' }, { translate: '0 0' }], time)]
+        : [win, notes].map((el) => el.animate([
+          { opacity: 0, scale: 0.94 }, { offset: 0.8, opacity: 0, scale: 0.94 }, { offset: 0.93, opacity: 1, scale: 1.02 }, { opacity: 1, scale: 1 },
+        ], time))),
+    ];
+    flight[0].onfinish = () => {
+      flight!.forEach((a) => a.cancel());
+      flight = undefined;
+      icon.remove();
+      arrive();
+    };
+  }
+
   function open() {
     if (isOpen) return;
     isOpen = true;
+    desk.inert = false;
     opener = document.activeElement;
     notes.hidden = false;
     desk.hidden = false;
@@ -262,22 +328,35 @@ export function plugIn(tv: TV) {
     item.setAttribute('aria-pressed', 'true');
     history.replaceState(null, '', HASH);
     win.focus({ preventScroll: true });
+    fly(true, () => {});
   }
 
-  function close() {
+  /**
+   * Closes the remote.
+   *
+   * @param now - Whether to skip the animation, for when the picture is going away too.
+   */
+  function close(now = false) {
     if (!isOpen) return;
     isOpen = false;
     power(true);
-    desk.hidden = true;
+    desk.inert = true;
     root.classList.remove('remote');
-    item.setAttribute('aria-pressed', 'false');
+    const away = () => {
+      desk.hidden = true;
+      item.setAttribute('aria-pressed', 'false');
+    };
+    if (now && flight) {
+      arrive = away;
+      flight[0].finish();
+    } else if (now) away();
+    else fly(false, away);
     history.replaceState(null, '', location.pathname + location.search);
     if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
   }
 
   let scroll = 0;
   let nextScroll = 0;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   return {
     open,
