@@ -11,6 +11,12 @@ const sprites = $<HTMLCanvasElement>('sprites');
 const pen = sprites.getContext('2d')!;
 const secret = $('secret');
 const pages = [...document.querySelectorAll<HTMLElement>('article[data-hour]')];
+
+// The address is joined here so simple scrapers do not find it whole. Its parts stay in
+// index.html because the bundler would join them if they were written in this file.
+const mail = $<HTMLAnchorElement>('mail');
+mail.href = `mailto:${mail.dataset.user}@${mail.dataset.host}?subject=${encodeURIComponent('Hello from your sundial')}`;
+
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Limits a value to a range, 0 to 1 by default. */
