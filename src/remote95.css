@@ -74,6 +74,8 @@
 .tall #desk .pad button { height: 44px; }
 .tall #desk .apps select { height: 40px; font-size: 16px; }
 .tall #readme95 { margin-top: 10px; }
+.flyer { pointer-events: none; will-change: transform; }
+.tall :is(#stage, #dial) { transition: transform .4s ease-in-out; }
 .remote.tall :is(#stage, #dial) { transform: translateY(calc(-1 * var(--lift))); }
 .remote.tall :is(header, #pages, #tools, #hint) { visibility: hidden; }
 .remote.tall #pages article { visibility: hidden; }
