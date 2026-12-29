@@ -244,6 +244,25 @@ export const PAINT: Record<string, string> = {
   b: '#000080', B: '#0000ff', c: '#00ffff', G: '#00c000', o: '#804000',
 };
 
+/**
+ * Draws rows of letters onto a new canvas, one letter per pixel.
+ *
+ * @param rows - Rows of the picture. `.` is transparent.
+ * @param colors - Color of each letter.
+ */
+export function paint(rows: string[], colors = PAINT) {
+  const c = document.createElement('canvas');
+  c.width = rows[0].length;
+  c.height = rows.length;
+  const pen = c.getContext('2d')!;
+  rows.forEach((row, y) => [...row].forEach((k, x) => {
+    if (k === '.') return;
+    pen.fillStyle = colors[k];
+    pen.fillRect(x, y, 1, 1);
+  }));
+  return c;
+}
+
 const BLANK = '.'.repeat(16);
 const mirror = (rows: string[]) => rows.map((r) => [...r].reverse().join(''));
 
