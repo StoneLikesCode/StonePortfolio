@@ -2,6 +2,7 @@ import frag from './scene.frag?raw';
 import { css, looks, luma, paletteAt, type RGB } from './palettes';
 import { COIN, CROW, ECLIPSE, drawNumeral, drawSprite } from './sprites';
 import * as sound from './sound';
+import { drawSkills } from './skills';
 import { makePortals } from './portals';
 import { portalBow, sundial } from './projects';
 import { plugIn } from './remote95';
@@ -238,6 +239,8 @@ let hintTop = 0;
 /** Extra CSS pixels per picture pixel, raised when the device cannot keep up. */
 let coarse = 0;
 const dial = $('dial');
+
+drawSkills();
 
 /** Invisible buttons over the hour stones, for clicks, keyboards and screen readers. */
 const buttons = pages.map((page, i) => {
