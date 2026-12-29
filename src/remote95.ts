@@ -151,6 +151,7 @@ export function plugIn(tv: TV) {
   function power(to: boolean) {
     on = to;
     root.classList.toggle('tvoff', !on);
+    sound.setOutdoors(on);
     covered.forEach((el) => (el.inert = !on));
   }
 
@@ -271,7 +272,10 @@ export function plugIn(tv: TV) {
   function fly(out: boolean, done: () => void) {
     arrive = done;
     if (flight) return flight.forEach((a) => a.reverse());
-    if (still.matches) return done();
+    if (still.matches) {
+      sound.pocket(out, 300);
+      return done();
+    }
 
     const sheet = root.classList.contains('tall');
     const to = (sheet ? desk : win).getBoundingClientRect();
@@ -291,7 +295,9 @@ export function plugIn(tv: TV) {
     desk.after(icon);
     const pose = (x: number, y: number, sx: number, sy = sx) =>
       `translate(${x - w / 2}px, ${y - w / 2}px) scale(${sx}, ${sy})`;
-    const time = { duration: near ? 950 : 600, fill: 'both', direction: out ? 'normal' : 'reverse' } as const;
+    const ms = near ? 950 : 600;
+    sound.pocket(out, ms);
+    const time = { duration: ms, fill: 'both', direction: out ? 'normal' : 'reverse' } as const;
     flight = [
       icon.animate([
         { transform: pose(x0, y0, s), easing: 'ease-out' },
