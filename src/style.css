@@ -1,6 +1,7 @@
 @import '@fontsource/jacquard-24/latin-400.css';
 @import '@fontsource/dotgothic16/latin-400.css';
 @import './remote95.css';
+@import './skills.css';
 
 /* --px is one pixel of the picture. Colors are written by main.ts from the live palette. */
 :root {
