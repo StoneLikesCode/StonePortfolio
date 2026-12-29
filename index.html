@@ -21,7 +21,9 @@
     <p id="role">Integration engineer by day. Freelance full stack developer when the sun goes down.</p>
   </header>
 
-  <nav id="dial" aria-label="Hour stones"></nav>
+  <nav id="dial" aria-label="Hour stones and the ship">
+    <button id="board" type="button"><span>Climb aboard</span></button>
+  </nav>
 
   <div id="pages">
     <article data-hour="VIII">
@@ -82,6 +84,25 @@
     </article>
   </div>
 
+  <!-- The deck of the pirate ship. Everything on it is a button with class "prop":
+         data-at       how far across the deck (-1 is the left rail, 1 the right) and how far toward the bow (4 is near, 11 far)
+         data-on       "barrel" to stick it in one, "crate" to stand it on one, or leave it out to put it on the planks
+         data-tilt     how far it leans in a barrel, or is turned round anywhere else, in degrees
+       A project has data-project, the id of its slot in "Things I make", and opens the same panel.
+       An ambition has data-icon ("bottle", "map" or "spyglass"), its name, and what it says in data-note. -->
+  <section id="deck" tabindex="-1" aria-label="The deck of the pirate ship">
+    <button type="button" class="prop" data-project="item95" data-at="-.64 4.2" data-on="crate" data-tilt="-9"></button>
+    <button type="button" class="prop" data-project="portalbow-item" data-at=".56 9.8" data-on="barrel" data-tilt="12"></button>
+    <button type="button" class="prop" data-project="sundial-item" data-at=".66 4.6" data-on="crate" data-tilt="5"></button>
+    <button type="button" class="prop" data-icon="bottle" data-at=".18 4.9" data-tilt="-14" data-note="Nothing in this one yet. Come back after the next voyage.">Uncharted</button>
+    <button type="button" class="prop" data-icon="map" data-at="-.24 7" data-tilt="-16" data-note="This corner of the map is still blank. Come back after the next voyage.">Uncharted</button>
+    <button type="button" class="prop" data-icon="spyglass" data-at="-.62 10" data-on="barrel" data-tilt="8" data-note="Nothing on the horizon yet. Come back after the next voyage.">Uncharted</button>
+    <div id="log" aria-live="polite">
+      <h2>On deck</h2>
+      <p>The projects are aboard. Everything else lying around is an ambition.</p>
+    </div>
+  </section>
+
   <p id="hint" aria-hidden="true">Drag me</p>
 
   <div id="tools">
@@ -89,6 +110,7 @@
     <button id="look" type="button" title="Change the palette"></button>
     <button id="sound" type="button" aria-pressed="true">Sound on</button>
     <button id="plain" type="button" aria-pressed="false">Just the words</button>
+    <button id="ashore" type="button">Back to shore</button>
   </div>
 
   <aside id="portalbow" class="note" tabindex="-1" aria-label="Portal Bow" hidden>

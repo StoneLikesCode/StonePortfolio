@@ -64,21 +64,28 @@ const dark = lab(eclipse);
 /** Blends two colors. */
 const mix = (a: RGB, b: RGB, k: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as RGB;
 
+/** Turns a green of the same brightness into the brown of a deck, keeping a little of the hour's tint. */
+const timber = ([L, a, b]: RGB): RGB => [L * 0.96, a * 0.25 + 0.012 + L * 0.052, b * 0.4 + 0.014 + L * 0.062];
+
 /**
  * Blends the palette for a time of day.
  *
  * @param hour - Hour from 0 to 24.
  * @param wake - Progress of the eclipse, 0 to 1.
+ * @param wood - Whether the four greens give way to browns, as they do on the deck of the ship.
  * @returns Sixteen colors: darkest, four grass, four stone, five sky, lightest and ember.
  */
-export function paletteAt(hour: number, wake: number): RGB[] {
+export function paletteAt(hour: number, wake: number, wood = false): RGB[] {
   let i = keys.length - 1;
   while (keys[i][0] > hour) i--;
   const [t0, a] = keys[i];
   const [t1, b] = i + 1 < keys.length ? keys[i + 1] : ([24, keys[0][1]] as const);
   const k = (hour - t0) / (t1 - t0);
   const e = k * k * (3 - 2 * k);
-  return a.map((c, n) => fromLab(mix(mix(c, b[n], e), dark[n], wake)));
+  return a.map((c, n) => {
+    const now = mix(c, b[n], e);
+    return fromLab(mix(wood && n > 0 && n < 5 ? timber(now) : now, dark[n], wake));
+  });
 }
 
 /**

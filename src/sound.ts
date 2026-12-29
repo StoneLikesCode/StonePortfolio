@@ -413,6 +413,44 @@ export function chord() {
   }
 }
 
+/** Plays one beat of the crow's wings. */
+export function flap() {
+  if (!on || !ac) return;
+  burst(ac, ac.currentTime, 0.13, 210, 0.5);
+}
+
+/** Plays the crow landing on wood. */
+export function thud() {
+  if (!on || !ac) return;
+  burst(ac, ac.currentTime, 0.09, 150, 0.9);
+  partial(ac, 98, ac.currentTime, 0.12, 0.18);
+}
+
+/** Plays the wind of a flight, which swells and dies away over a number of seconds. */
+export function soar(seconds: number) {
+  if (!on || !ac) return;
+  const t = ac.currentTime;
+  const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource();
+  const f = ac.createBiquadFilter();
+  const g = ac.createGain();
+  src.buffer = noise;
+  src.loop = true;
+  f.type = 'bandpass';
+  f.Q.value = 0.8;
+  f.frequency.setValueAtTime(240, t);
+  f.frequency.linearRampToValueAtTime(900, t + seconds * 0.6);
+  f.frequency.linearRampToValueAtTime(300, t + seconds);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.16, t + seconds * 0.55);
+  g.gain.linearRampToValueAtTime(0, t + seconds);
+  src.connect(f).connect(g).connect(air);
+  src.start(t);
+  src.stop(t + seconds);
+}
+
 /** Plays the call of the crow. */
 export function caw() {
   if (!on) return;

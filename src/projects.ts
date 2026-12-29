@@ -1,5 +1,5 @@
 import { paint } from './icons95';
-import { flight, only } from './pocket';
+import { address, flight, only } from './pocket';
 
 const BOW = [
   '....kkkk........',
@@ -96,7 +96,7 @@ function project(name: string, art: string[], change: (out: boolean) => void = (
     panel.scrollTop = 0;
     root.classList.add('reading');
     item.setAttribute('aria-pressed', 'true');
-    history.replaceState(null, '', `#${name}`);
+    address(name);
     panel.focus({ preventScroll: true });
     trip.fly(true, () => {});
     change(true);
@@ -110,7 +110,7 @@ function project(name: string, art: string[], change: (out: boolean) => void = (
     const inside = panel.contains(document.activeElement);
     panel.inert = true;
     root.classList.remove('reading');
-    history.replaceState(null, '', location.pathname + location.search);
+    address();
     trip[now ? 'skip' : 'fly'](false, () => {
       panel.hidden = true;
       item.setAttribute('aria-pressed', 'false');
