@@ -17,6 +17,7 @@ There are no runtime libraries. The scene is one WebGL 2 fragment shader.
 | Stones, landscape, water, sky | `src/scene.frag` |
 | Crow and numerals, pixel by pixel | `src/sprites.ts` |
 | The notes the stones play, the wind, the waves and the crickets | `src/sound.ts` |
+| The icons on the Integration page | `src/skills.ts`, `src/skills.css` |
 | Portal Bow's portals | `src/portals.ts` |
 | The project slots, their panels and the bounce | `src/projects.ts`, `src/pocket.ts`, `src/remote95.css` |
 | The playable Remote 95 | `src/remote95.ts`, `src/remote95.css`, `src/icons95.ts` |
