@@ -78,6 +78,9 @@ article.on { opacity: 1; visibility: visible; transition: opacity .3s .14s steps
 h2 { font: 400 var(--head, 43px)/1.05 'Jacquard 24', serif; color: var(--ember-text, var(--ember)); }
 a { color: inherit; text-decoration-color: var(--ember); text-decoration-thickness: 3px; text-underline-offset: 5px; }
 a:hover { color: var(--dark); background: var(--light); }
+#mail { white-space: nowrap; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1em; margin-top: .3em; }
+.plain .links { justify-content: flex-start; }
 
 #hint {
   position: absolute;
