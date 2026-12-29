@@ -285,10 +285,12 @@ function layout() {
   root.classList.toggle('tall', tall);
   root.style.setProperty('--px', `${grid}px`);
   root.style.setProperty('--big', String(big));
-  const text = tall ? (W < 600 ? (H < 720 ? 16 : 18) : 24) : grid >= 4 ? 32 : grid === 3 ? 24 : 16;
+  // slow machines get bigger pixels, but the words keep their size and so the picture its framing
+  const fine = grid - coarse;
+  const text = tall ? (W < 600 ? (H < 720 ? 16 : 18) : 24) : fine >= 4 ? 32 : fine === 3 ? 24 : 16;
   root.style.setProperty('--text', `${text}px`);
   root.style.setProperty('--text-n', String(text));
-  root.style.setProperty('--head', `${43 * (!tall && grid >= 4 ? 2 : 1)}px`);
+  root.style.setProperty('--head', `${43 * (!tall && fine >= 4 ? 2 : 1)}px`);
 
   hintTop = $('role').getBoundingClientRect().bottom + 26;
   const tallest = Math.max(...[...pages, secret].map((p) => p.offsetHeight));

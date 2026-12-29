@@ -1,24 +1,24 @@
 import { paint } from './icons95';
 
-/** Small drawings of the tools I work with. They nod to each tool rather than copy its logo. */
+/** Small drawings of the tools I work with. MuleSoft's follows its logo, and the rest are nods to the tool. */
 const ART: Record<string, string[]> = {
   mulesoft: [
-    '...kk......kk...',
-    '..kmmk....kmmk..',
-    '..kmpk....kpmk..',
-    '..kmpk....kpmk..',
-    '..kmpmkkkkmpmk..',
-    '...kmmmmmmmmk...',
-    '...kmmmmmmmmk...',
-    '...kmewmmwemk...',
-    '...kmmmmmmmmk...',
-    '....kmmmmmmk....',
-    '....kmnnnnmk....',
-    '....knnnnnnk....',
-    '....knknnknk....',
-    '....knnnnnnk....',
-    '.....kkkkkk.....',
-    '................',
+    '.....dddddd.....',
+    '...ddwwwwwwdd...',
+    '..dwwwwwwwwwwd..',
+    '.dwwddwwwwddwwd.',
+    '.dwdddwwwwdddwd.',
+    'dwddddwwwwddddwd',
+    'dwddwddwwddwddwd',
+    'dwddwddddddwddwd',
+    'dwddwwddddwwddwd',
+    'dwddwwddddwwddwd',
+    'dwdddwwwwwwdddwd',
+    '.dwdddwwwwdddwd.',
+    '.dwwddwwwwddwwd.',
+    '..dwwwwwwwwwwd..',
+    '...ddwwwwwwdd...',
+    '.....dddddd.....',
   ],
   salesforce: [
     '................',
@@ -151,7 +151,7 @@ const ART: Record<string, string[]> = {
 const BASE = {
   k: '#0b1116', w: '#fff5dc', g: '#8d99a6', G: '#566371', r: '#ff7f5c', y: '#ffd75e',
   b: '#4aa3df', B: '#2f79b5', c: '#7fe0d0', S: '#c9d6e2', a: '#7f97b8', t: '#1f8a8c', T: '#6cc5c0',
-  o: '#f59a2f', O: '#ffc56b', m: '#a07a5c', p: '#e0a99a', n: '#d9c3a8', e: '#0b1116',
+  o: '#f59a2f', O: '#ffc56b', d: '#00a0df',
 };
 
 /** Colors that differ from {@link BASE} for one drawing. */
