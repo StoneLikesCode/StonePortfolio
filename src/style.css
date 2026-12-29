@@ -1,5 +1,6 @@
 @import '@fontsource/jacquard-24/latin-400.css';
 @import '@fontsource/dotgothic16/latin-400.css';
+@import './remote95.css';
 
 /* --px is one pixel of the picture. Colors are written by main.ts from the live palette. */
 :root {
@@ -73,7 +74,7 @@ h1 span:first-child { text-align: right; }
   text-wrap: balance;
   pointer-events: none;
 }
-article { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity .18s steps(3), visibility 0s .18s; }
+article { position: relative; grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity .18s steps(3), visibility 0s .18s; }
 article.on { opacity: 1; visibility: visible; transition: opacity .3s .14s steps(4), visibility 0s .14s; pointer-events: auto; }
 h2 { font: 400 var(--head, 43px)/1.05 'Jacquard 24', serif; color: var(--ember-text, var(--ember)); }
 a { color: inherit; text-decoration-color: var(--ember); text-decoration-thickness: 3px; text-underline-offset: 5px; }

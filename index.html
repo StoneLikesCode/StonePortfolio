@@ -37,8 +37,19 @@
       <p>It’s a sundial. The tall stone’s shadow picks the page. Let it rest on all five and see what happens.</p>
     </article>
     <article data-hour="II">
-      <h2>Games</h2>
+      <h2>Things I make</h2>
       <p>I love making games and the look of old ones, so this whole place is drawn live in sixteen colors. Strike the stones. They’re tuned.</p>
+      <!-- published work: add a button here for each new project -->
+      <div class="items projects" role="group" aria-labelledby="projects">
+        <p id="projects">Projects</p>
+        <button id="item95" type="button" aria-pressed="false"><span>Remote 95</span></button>
+      </div>
+      <div class="items secrets" role="group" aria-labelledby="secrets">
+        <p id="secrets">Secrets</p>
+        <button id="coin" type="button" aria-pressed="false"><canvas width="16" height="16"></canvas><span>Shiny coin</span></button>
+        <button id="relic" type="button"><canvas width="16" height="16"></canvas><span>Stones 0/5</span></button>
+      </div>
+      <p class="words"><a href="https://github.com/StoneLikesCode/Remote95">Remote 95</a> is a desktop remote for Google TV that looks like a homepage from 1995. It’s written in Python and GTK, and it pairs with the TV over your home network.</p>
     </article>
     <article data-hour="IV">
       <h2>Say hello</h2>
@@ -63,6 +74,21 @@
     <button id="look" type="button" title="Change the palette"></button>
     <button id="sound" type="button" aria-pressed="true">Sound on</button>
     <button id="plain" type="button" aria-pressed="false">Just the words</button>
+  </div>
+
+  <div id="tube" aria-hidden="true"><i></i></div>
+  <div id="desk" hidden>
+    <section id="remote95" tabindex="-1" aria-label="Remote 95"></section>
+    <section id="readme95" class="panel" aria-label="About Remote 95">
+      <div class="caption"><i data-icon="menu"></i><span>README.TXT - Notepad</span><button type="button" class="shut" aria-label="Close the notes">×</button></div>
+      <div class="text">
+        <p>Remote 95 is a desktop remote for Google TV that looks like a homepage from 1995.</p>
+        <p>The real one is a Python and GTK app. It pairs with the TV over your home network, so there’s nothing to install on the TV.</p>
+        <p>This copy controls the sundial instead. Every button works, and so do the app’s keyboard shortcuts.</p>
+        <p>Press Play to run the day. Press Up to move the crow, then OK.</p>
+        <p><a href="https://github.com/StoneLikesCode/Remote95">Get the real one on GitHub</a></p>
+      </div>
+    </section>
   </div>
 </main>
 <script type="module" src="/src/main.ts"></script>
