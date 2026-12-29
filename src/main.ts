@@ -712,6 +712,7 @@ $('sound').addEventListener('click', toggleSound);
 /** Switches between the sundial and the plain page of text. */
 function setPlain(on: boolean) {
   root.classList.toggle('plain', on);
+  sound.setOutdoors(!on);
   $('plain').textContent = on ? 'Back to the sundial' : 'Just the words';
   $('plain').setAttribute('aria-pressed', String(on));
   scrollTo(0, 0);
@@ -805,6 +806,8 @@ function update(now: number, dt: number) {
     }
   } else if (playing) hour = mod(hour + dt * 0.8, 24);
   else if (live) hour = clock();
+
+  sound.setCrickets(hour >= 21 || hour < 6);
 
   const f = face();
   let near = 0;
