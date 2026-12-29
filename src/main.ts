@@ -243,7 +243,7 @@ const buttons = pages.map((page, i) => {
   b.type = 'button';
   b.setAttribute('aria-label', `${page.dataset.hour}: ${page.querySelector('h2')!.textContent}`);
   b.addEventListener('click', () => {
-    hitStone(i);
+    sendCrow(i);
     goToStone(i);
   });
   dial.append(b);
@@ -400,7 +400,76 @@ const SHELF = pages.findIndex((p) => p.contains($('coin')));
 function setCoin(to: typeof coin) {
   coin = to;
   $('coin').setAttribute('aria-pressed', String(to === 'stolen'));
-  $('coin').querySelector('span')!.textContent = to === 'stolen' ? 'Thief!' : 'Shiny coin';
+  $('coin').querySelector('span')!.textContent = to === 'stolen' ? 'Distracted!' : 'Shiny coin';
+}
+
+/** Perch the crow is on its way to strike, or -1. */
+let aim = -1;
+
+/** Whether the visitor asked for the strike, which allows it to start the sound. */
+let asked = false;
+
+/** When the peck lands, in milliseconds, or 0 before the crow arrives. */
+let peckAt = 0;
+
+/** When the crow leaves the tall stone after striking it, in milliseconds, or 0 to stay. */
+let leaveAt = 0;
+
+/**
+ * Sends the crow to strike a stone, which is the only way to set one off.
+ *
+ * @remarks
+ * When the visitor asks, the stone rings at once, then again when the crow's peck lights it.
+ * A crow with a coin is too distracted, and only fusses over it.
+ *
+ * @param i - Perch of the stone. 5 is the tall one.
+ * @param byHand - Whether the visitor asked, rather than the shadow resting there.
+ */
+function sendCrow(i: number, byHand = true) {
+  if (byHand) {
+    if (i === 5) sound.strike(-1);
+    else hitStone(i);
+  }
+  if (coin !== 'slot') {
+    if (coin === 'stolen' && byHand && crow.t === 1 && !still.matches) {
+      crow.pose = 'peck';
+      crow.next = performance.now() + 260;
+    }
+    return;
+  }
+  aim = i;
+  asked = byHand;
+  peckAt = 0;
+  leaveAt = i === 5 && crow.perch !== 5 ? -1 : 0;
+  flyTo(i);
+}
+
+/** Once the crow arrives at its {@link aim}, pecks the stone and sets it off. */
+function peck(now: number) {
+  if (leaveAt > 0 && now > leaveAt) {
+    leaveAt = 0;
+    if (crow.perch === 5 && coin === 'slot' && aim < 0) flyTo(active);
+  }
+  if (aim < 0) return;
+  if (coin !== 'slot' || crow.perch !== aim) aim = -1;
+  else if (crow.t === 1) {
+    if (!peckAt) {
+      peckAt = now + 130;
+      if (!still.matches) crow.pose = 'peck';
+      crow.next = now + 320;
+    } else if (now >= peckAt) {
+      const i = aim;
+      aim = -1;
+      if (i === 5) {
+        hitTall();
+        if (leaveAt) leaveAt = now + 900;
+      } else {
+        seen[i] = true;
+        if (asked || sound.ready()) hitStone(i);
+        else shake[i] = 1;
+      }
+    }
+  }
 }
 
 /** Makes the crow give the coin back. */
@@ -458,10 +527,12 @@ function drawRelic() {
 
 // before the ending this leads to the next dark stone, and after it to the eclipse
 $('relic').addEventListener('click', () => {
-  if (earned) hitTall();
+  if (earned) sendCrow(5);
   else {
     const i = seen.indexOf(false);
-    if (i >= 0) goToStone(i);
+    if (i < 0) return;
+    sendCrow(i);
+    goToStone(i);
   }
 });
 drawSprite($('coin').querySelector('canvas')!.getContext('2d')!, COIN, 0, 0, false, { k: '#000', y: '#ffcf3f', w: '#fffbe0', d: '#b9782a' });
@@ -585,7 +656,7 @@ const letGo = (e: PointerEvent) => {
     if (coin === 'stolen') returnCoin();
     else sound.caw();
     flyTo(crow.perch === 5 ? Math.max(active, 0) : 5);
-  } else if (what === 'tall') hitTall();
+  } else if (what === 'tall') sendCrow(5);
   else {
     const ny = 1 - (2 * (e.clientY - stageTop())) / innerHeight - view.shift;
     if (ny > -0.01) return;
@@ -676,7 +747,7 @@ const remote = plugIn({
     return (playing = !playing);
   },
   crow: (up) => flyTo(up ? 5 : active),
-  strike: () => (crow.perch === 5 ? hitTall() : hitStone(active)),
+  strike: () => sendCrow(crow.perch === 5 ? 5 : active),
   look: nextLook,
   words: () => setPlain(true),
   mute: toggleSound,
@@ -749,11 +820,7 @@ function update(now: number, dt: number) {
   }
   const calm = touching && !held && !glide;
   rest = calm ? rest + dt : 0;
-  if (rest > 1.1 && !seen[active]) {
-    seen[active] = true;
-    if (sound.ready()) hitStone(active);
-    else shake[active] = 1;
-  }
+  if (rest > 1.1 && !seen[active] && aim < 0) sendCrow(active, false);
   seen.forEach((s, i) => (lit[i] += ((s ? 1 : 0) - lit[i]) * Math.min(1, dt * 3)));
   links.forEach((v, i) => {
     if (seen[i] && seen[i + 1]) links[i] = Math.min(1, v + dt * 0.9);
@@ -763,11 +830,12 @@ function update(now: number, dt: number) {
   shake.forEach((v, i) => (shake[i] = Math.max(0, v - dt * 1.6)));
   steal(now);
   drawRelic();
-  if (crow.perch < 5 && calm) flyTo(active);
+  if (crow.perch < 5 && calm && aim < 0) flyTo(active);
   if (crow.perch < 0) flyTo(active);
   lean += ((still.matches ? 0 : leanTo) - lean) * Math.min(1, dt * 2.5);
   cam.x = lean;
   moveCrow(now, dt);
+  peck(now);
   for (const d of dust) {
     d.life -= dt;
     d.vy += 90 * dt;
