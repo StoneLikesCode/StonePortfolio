@@ -58,6 +58,46 @@ export const CROW = {
   ],
 };
 
+/** The coin in the inventory. `k` is the outline, `y` gold, `w` shine and `d` shade. */
+export const COIN = [
+  '................',
+  '.....kkkkkk.....',
+  '...kkyyyyyykk...',
+  '..kywwyyyyyydk..',
+  '..kwwyyddyyydk..',
+  '.kywyyyddyyyydk.',
+  '.kywyyddddyyydk.',
+  '.kyyyyddddyyydk.',
+  '.kyyyyddddyyydk.',
+  '.kyyyyddddyyydk.',
+  '.kyyyddddddyydk.',
+  '..kyyddddddydk..',
+  '..kyyyyyyyyddk..',
+  '...kkddddddkk...',
+  '.....kkkkkk.....',
+  '................',
+];
+
+/** The eclipse in the inventory, once it has been earned. `r` is the corona and `k` the moon. */
+export const ECLIPSE = [
+  '.......rr.......',
+  '..r....rr....r..',
+  '...r.rrrrrr.r...',
+  '....rrwwwwrr....',
+  '...rrwkkkkwrr...',
+  '..rrwkkkkkkwrr..',
+  '..rwkkkkkkkkwr..',
+  'rrrwkkkkkkkkwrrr',
+  'rrrwkkkkkkkkwrrr',
+  '..rwkkkkkkkkwr..',
+  '..rrwkkkkkkwrr..',
+  '...rrwkkkkwrr...',
+  '....rrwwwwrr....',
+  '...r.rrrrrr.r...',
+  '..r....rr....r..',
+  '.......rr.......',
+];
+
 /** Pixel letters for the Roman numerals. */
 const GLYPH: Record<string, string[]> = {
   I: ['#', '#', '#', '#', '#', '#', '#'],

@@ -1,7 +1,8 @@
 import frag from './scene.frag?raw';
 import { css, looks, luma, paletteAt, type RGB } from './palettes';
-import { CROW, drawNumeral, drawSprite } from './sprites';
+import { COIN, CROW, ECLIPSE, drawNumeral, drawSprite } from './sprites';
 import * as sound from './sound';
+import { plugIn } from './remote95';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
@@ -61,6 +62,9 @@ let live = true;
 /** Animated change of {@link hour} in progress, if any. */
 let glide: { from: number; to: number; at: number; ms: number; live: boolean } | undefined;
 
+/** Whether the day is running by itself, started with the remote's play button. */
+let playing = false;
+
 /** Hour on the dial's face, from 6 to 18. Noon and midnight both read as 12. */
 const face = () => (hour >= 6 && hour < 18 ? hour : mod(hour + 12, 24));
 const night = () => hour < 6 || hour >= 18;
@@ -73,6 +77,7 @@ const night = () => hour < 6 || hour >= 18;
  * @param thenLive - Whether to follow the real clock on arrival.
  */
 function travel(to: number, ms: number, thenLive = false) {
+  playing = false;
   if (still.matches) {
     hour = mod(to, 24);
     live = thenLive;
@@ -238,7 +243,7 @@ const buttons = pages.map((page, i) => {
   b.type = 'button';
   b.setAttribute('aria-label', `${page.dataset.hour}: ${page.querySelector('h2')!.textContent}`);
   b.addEventListener('click', () => {
-    hitStone(i);
+    sendCrow(i);
     goToStone(i);
   });
   dial.append(b);
@@ -275,7 +280,9 @@ function layout() {
   root.classList.toggle('tall', tall);
   root.style.setProperty('--px', `${grid}px`);
   root.style.setProperty('--big', String(big));
-  root.style.setProperty('--text', `${tall ? (W < 600 ? (H < 720 ? 16 : 18) : 24) : grid >= 4 ? 32 : grid === 3 ? 24 : 16}px`);
+  const text = tall ? (W < 600 ? (H < 720 ? 16 : 18) : 24) : grid >= 4 ? 32 : grid === 3 ? 24 : 16;
+  root.style.setProperty('--text', `${text}px`);
+  root.style.setProperty('--text-n', String(text));
   root.style.setProperty('--head', `${43 * (!tall && grid >= 4 ? 2 : 1)}px`);
 
   hintTop = $('role').getBoundingClientRect().bottom + 26;
@@ -289,6 +296,8 @@ function layout() {
     view.tan = Math.max(0.43, 0.42 / aspect, 0.531 / (0.59 - view.dark));
     view.shift = 0.79 - 0.1636 / view.tan;
   }
+  // on upright screens the open remote covers the lower 63%, so the stones move up to clear it
+  root.style.setProperty('--lift', `${Math.max(0, project(0, 0.5, RADIUS)[1] * view.px + 14 - H * 0.37)}px`);
 }
 
 /** Keeps the buttons over the stones as the camera drifts. */
@@ -375,12 +384,166 @@ function showPage(announce = false) {
  *
  * @remarks
  * `fx` and `fy` are where its flight began and `t` is the progress of that flight, 0 to 1.
- * A `perch` of 5 is the tall stone. `next` is the time of its next idle movement.
+ * A `perch` of 5 is the tall stone and 6 the coin's slot in the inventory. `next` is the time of its next idle movement.
  */
 const crow = { x: 0, y: 0, fx: 0, fy: 0, t: 1, perch: -1, left: true, next: 0, pose: 'sit' as keyof typeof CROW };
 
+/** Whether the coin is in its slot, about to be stolen, or in the crow's beak. */
+let coin: 'slot' | 'wanted' | 'stolen' = 'slot';
+
+/** When the crow landed by the coin, in milliseconds, or 0. */
+let landed = 0;
+
+/** Page with the inventory. */
+const SHELF = pages.findIndex((p) => p.contains($('coin')));
+
+function setCoin(to: typeof coin) {
+  coin = to;
+  $('coin').setAttribute('aria-pressed', String(to === 'stolen'));
+  $('coin').querySelector('span')!.textContent = to === 'stolen' ? 'Distracted!' : 'Shiny coin';
+}
+
+/** Perch the crow is on its way to strike, or -1. */
+let aim = -1;
+
+/** Whether the visitor asked for the strike, which allows it to start the sound. */
+let asked = false;
+
+/** When the peck lands, in milliseconds, or 0 before the crow arrives. */
+let peckAt = 0;
+
+/** When the crow leaves the tall stone after striking it, in milliseconds, or 0 to stay. */
+let leaveAt = 0;
+
+/**
+ * Sends the crow to strike a stone, which is the only way to set one off.
+ *
+ * @remarks
+ * When the visitor asks, the stone rings at once, then again when the crow's peck lights it.
+ * A crow with a coin is too distracted, and only fusses over it.
+ *
+ * @param i - Perch of the stone. 5 is the tall one.
+ * @param byHand - Whether the visitor asked, rather than the shadow resting there.
+ */
+function sendCrow(i: number, byHand = true) {
+  if (byHand) {
+    if (i === 5) sound.strike(-1);
+    else hitStone(i);
+  }
+  if (coin !== 'slot') {
+    if (coin === 'stolen' && byHand && crow.t === 1 && !still.matches) {
+      crow.pose = 'peck';
+      crow.next = performance.now() + 260;
+    }
+    return;
+  }
+  aim = i;
+  asked = byHand;
+  peckAt = 0;
+  leaveAt = i === 5 && crow.perch !== 5 ? -1 : 0;
+  flyTo(i);
+}
+
+/** Once the crow arrives at its {@link aim}, pecks the stone and sets it off. */
+function peck(now: number) {
+  if (leaveAt > 0 && now > leaveAt) {
+    leaveAt = 0;
+    if (crow.perch === 5 && coin === 'slot' && aim < 0) flyTo(active);
+  }
+  if (aim < 0) return;
+  if (coin !== 'slot' || crow.perch !== aim) aim = -1;
+  else if (crow.t === 1) {
+    if (!peckAt) {
+      peckAt = now + 130;
+      if (!still.matches) crow.pose = 'peck';
+      crow.next = now + 320;
+    } else if (now >= peckAt) {
+      const i = aim;
+      aim = -1;
+      if (i === 5) {
+        hitTall();
+        if (leaveAt) leaveAt = now + 900;
+      } else {
+        seen[i] = true;
+        if (asked || sound.ready()) hitStone(i);
+        else shake[i] = 1;
+      }
+    }
+  }
+}
+
+/** Makes the crow give the coin back. */
+function returnCoin() {
+  sound.caw();
+  sound.clink();
+  puff(crow.x, crow.y - 5, 6, true);
+  setCoin('slot');
+}
+
+/** Carries out the theft: land, grab the coin, and make for the tall stone. */
+function steal(now: number) {
+  if (coin !== 'wanted') return;
+  if (crow.perch !== 6 || active !== SHELF) {
+    setCoin('slot');
+    if (crow.perch === 6) flyTo(active);
+  } else if (crow.t === 1) {
+    landed ||= now;
+    if (now - landed < 450) return;
+    sound.clink();
+    setCoin('stolen');
+    flyTo(5);
+  }
+}
+
+$('coin').addEventListener('click', () => {
+  if (coin === 'stolen') returnCoin();
+  else if (coin === 'slot') {
+    landed = 0;
+    setCoin('wanted');
+    sound.caw();
+    flyTo(6);
+  }
+});
+
+/** What the third slot shows: the number of stones seen, or 6 for the eclipse. */
+let relic = -1;
+
+/** Draws the third slot: a small sundial that lights up stone by stone, then the eclipse. */
+function drawRelic() {
+  const n = earned ? 6 : seen.filter(Boolean).length;
+  if (n === relic) return;
+  relic = n;
+  const c = $('relic').querySelector('canvas')!.getContext('2d')!;
+  c.clearRect(0, 0, 16, 16);
+  $('relic').querySelector('span')!.textContent = earned ? 'Eclipse' : `Stones ${n}/5`;
+  if (earned) return drawSprite(c, ECLIPSE, 0, 0, false, { k: '#000', r: '#ff7f5c', w: '#fff1c0' });
+  c.fillStyle = '#7f8b98';
+  c.fillRect(7, 1, 2, 7);
+  seen.forEach((s, i) => {
+    c.fillStyle = s ? '#ff7f5c' : '#56616e';
+    c.fillRect(13 - i * 3, [8, 10, 11, 10, 8][i], 2, 4);
+  });
+}
+
+// before the ending this leads to the next dark stone, and after it to the eclipse
+$('relic').addEventListener('click', () => {
+  if (earned) sendCrow(5);
+  else {
+    const i = seen.indexOf(false);
+    if (i < 0) return;
+    sendCrow(i);
+    goToStone(i);
+  }
+});
+drawSprite($('coin').querySelector('canvas')!.getContext('2d')!, COIN, 0, 0, false, { k: '#000', y: '#ffcf3f', w: '#fffbe0', d: '#b9782a' });
+
 /** Where the crow stands on a perch, in picture pixels. */
 const perchPoint = (i: number): [number, number] => {
+  if (i === 6) {
+    const r = $('coin').getBoundingClientRect();
+    const label = $('secrets').getBoundingClientRect();
+    return [(r.left + r.width / 2) / view.px, (Math.min(r.top, label.top) - stageTop()) / view.px];
+  }
   if (i === 5) return project(0.35, 9.45 + wake * 1.3, 0);
   const [x, z] = stoneAt(i);
   return project(x, TOPS[i], z);
@@ -435,10 +598,13 @@ let lastTouch = 0;
 let sunX = 0;
 let sunY = 0;
 
+/** Top of the picture in CSS pixels. It slides up when the remote is open on an upright screen. */
+const stageTop = () => stage.getBoundingClientRect().top;
+
 /** Finds what is under the pointer. */
 const pick = (e: PointerEvent): 'crow' | 'tall' | '' => {
   const x = e.clientX / view.px;
-  const y = e.clientY / view.px;
+  const y = (e.clientY - stageTop()) / view.px;
   if (Math.abs(x - crow.x) < 11 && y > crow.y - 14 && y < crow.y + 6) return 'crow';
   const [l, base] = project(-1.35, 0.8, 0.6);
   const [r, top] = project(1.35, 9.6 + wake * 1.4, 0.6);
@@ -448,7 +614,7 @@ const pick = (e: PointerEvent): 'crow' | 'tall' | '' => {
 /** Moves the dial by hand, by a number of hours. */
 const nudge = (h: number) => {
   glide = undefined;
-  live = false;
+  live = playing = false;
   hour = mod(hour + h, 24);
   lastTouch = performance.now();
   $('hint').classList.add('gone');
@@ -487,11 +653,12 @@ const letGo = (e: PointerEvent) => {
   if (e.type === 'pointercancel') return;
   const what = pick(e);
   if (what === 'crow') {
-    sound.caw();
+    if (coin === 'stolen') returnCoin();
+    else sound.caw();
     flyTo(crow.perch === 5 ? Math.max(active, 0) : 5);
-  } else if (what === 'tall') hitTall();
+  } else if (what === 'tall') sendCrow(5);
   else {
-    const ny = 1 - (2 * e.clientY) / innerHeight - view.shift;
+    const ny = 1 - (2 * (e.clientY - stageTop())) / innerHeight - view.shift;
     if (ny > -0.01) return;
     const d = -cam.y / (ny * view.tan);
     const nx = (2 * e.clientX) / innerWidth - 1;
@@ -502,12 +669,17 @@ const letGo = (e: PointerEvent) => {
 stage.addEventListener('pointerup', letGo);
 stage.addEventListener('pointercancel', letGo);
 addEventListener('wheel', (e) => {
-  if (root.classList.contains('plain')) return;
+  if (root.classList.contains('plain') || !remote.isOn() || $('desk').contains(e.target as Node)) return;
   const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   nudge(clamp(d * (e.deltaMode ? 24 : 1), -160, 160) * 0.004);
 }, { passive: true });
 addEventListener('keydown', (e) => {
   if (root.classList.contains('plain') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (remote.key(e)) {
+    e.preventDefault();
+    return;
+  }
+  if (!remote.isOn() || e.target instanceof HTMLSelectElement) return;
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nudge(0.25);
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nudge(-0.25);
   else if (e.key >= '1' && e.key <= '5') buttons[+e.key - 1].click();
@@ -515,20 +687,27 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
-$('now').addEventListener('click', () => {
+/** Returns to the visitor's local time by the shortest route. */
+function goHome() {
   const d = mod(clock() - hour + 12, 24) - 12;
   travel(hour + d, 600 + Math.abs(d) * 170, true);
-});
-$('look').addEventListener('click', () => {
+}
+$('now').addEventListener('click', goHome);
+
+/** Switches to the next palette and returns its name. */
+function nextLook() {
   look = (look + 1) % looks.length;
-  $('look').textContent = looks[look].name;
-});
+  return ($('look').textContent = looks[look].name);
+}
+$('look').addEventListener('click', nextLook);
 $('look').textContent = looks[look].name;
-$('sound').addEventListener('click', () => {
+/** Turns sound on or off. */
+function toggleSound() {
   const on = sound.toggle();
   $('sound').textContent = on ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', String(on));
-});
+}
+$('sound').addEventListener('click', toggleSound);
 
 /** Switches between the sundial and the plain page of text. */
 function setPlain(on: boolean) {
@@ -538,7 +717,45 @@ function setPlain(on: boolean) {
   scrollTo(0, 0);
   if (!on) layout();
 }
-$('plain').addEventListener('click', () => setPlain(!root.classList.contains('plain')));
+$('plain').addEventListener('click', () => {
+  remote.close(true);
+  setPlain(!root.classList.contains('plain'));
+});
+
+/** Hour the dial is showing, or is on its way to. */
+const headed = () => mod(glide ? glide.to : hour, 24);
+
+/** Moves the dial a number of hours on from where it is headed, so quick presses add up. */
+function skip(h: number) {
+  const d = mod(headed() - hour + 12, 24) - 12 + h;
+  live = false;
+  travel(hour + d, 500 + Math.abs(d) * 150);
+}
+
+const remote = plugIn({
+  hour: headed,
+  goTo: (h) => skip(mod(h - headed() + 12, 24) - 12),
+  skip,
+  step: (dir) => {
+    const gaps = HOURS.flatMap((h) => [h, h + 12]).map((h) => mod(dir * (h - headed()), 24));
+    skip(dir * Math.min(...gaps.filter((g) => g > 0.05 && g < 23.95)));
+  },
+  home: goHome,
+  play: () => {
+    if (!playing) glide = undefined;
+    live = false;
+    return (playing = !playing);
+  },
+  crow: (up) => flyTo(up ? 5 : active),
+  strike: () => sendCrow(crow.perch === 5 ? 5 : active),
+  look: nextLook,
+  words: () => setPlain(true),
+  mute: toggleSound,
+  pages: pages.map((p) => p.querySelector('h2')!.textContent!),
+  page: () => active,
+  open: goToStone,
+});
+$('item95').addEventListener('click', () => (remote.isOpen() ? remote.close() : remote.open()));
 
 /** The sixteen colors of the current frame. See {@link paletteAt} for their order. */
 let ink: RGB[] = [];
@@ -586,7 +803,8 @@ function update(now: number, dt: number) {
       live = glide.live;
       glide = undefined;
     }
-  } else if (live) hour = clock();
+  } else if (playing) hour = mod(hour + dt * 0.8, 24);
+  else if (live) hour = clock();
 
   const f = face();
   let near = 0;
@@ -602,11 +820,7 @@ function update(now: number, dt: number) {
   }
   const calm = touching && !held && !glide;
   rest = calm ? rest + dt : 0;
-  if (rest > 1.1 && !seen[active]) {
-    seen[active] = true;
-    if (sound.ready()) hitStone(active);
-    else shake[active] = 1;
-  }
+  if (rest > 1.1 && !seen[active] && aim < 0) sendCrow(active, false);
   seen.forEach((s, i) => (lit[i] += ((s ? 1 : 0) - lit[i]) * Math.min(1, dt * 3)));
   links.forEach((v, i) => {
     if (seen[i] && seen[i + 1]) links[i] = Math.min(1, v + dt * 0.9);
@@ -614,11 +828,14 @@ function update(now: number, dt: number) {
   if (!earned && links.every((l) => l === 1)) awaken();
   wake = still.matches ? +awake : clamp(wake + ((awake ? 1 : -1) * dt) / 2.6);
   shake.forEach((v, i) => (shake[i] = Math.max(0, v - dt * 1.6)));
-  if (crow.perch !== 5 && calm) flyTo(active);
+  steal(now);
+  drawRelic();
+  if (crow.perch < 5 && calm && aim < 0) flyTo(active);
   if (crow.perch < 0) flyTo(active);
   lean += ((still.matches ? 0 : leanTo) - lean) * Math.min(1, dt * 2.5);
   cam.x = lean;
   moveCrow(now, dt);
+  peck(now);
   for (const d of dust) {
     d.life -= dt;
     d.vy += 90 * dt;
@@ -710,8 +927,15 @@ function draw(now: number) {
   const rim = tone(night() ? 7 : 8);
   drawSprite(pen, rows, cx, cy - 1, crow.left, { '#': rim, '+': rim, o: rim, v: rim });
   drawSprite(pen, rows, cx, cy, crow.left, {
-    '#': tone(0), '+': tone(6), o: tone(14), v: tone(7),
+    // paler over the dark ground by the inventory, where a black crow would vanish
+    ...(crow.y > ((1 - view.dark) / 2) * view.h ? { '#': tone(6), '+': tone(7) } : { '#': tone(0), '+': tone(6) }),
+    o: tone(14), v: tone(7),
   });
+  if (coin === 'stolen') {
+    const [bx, by] = crow.pose === 'sit' ? [12, 2] : crow.pose === 'peck' ? [11, 7] : [12, 5];
+    pen.fillStyle = css(toneOf([1, 0.81, 0.25]));
+    pen.fillRect(cx + (crow.left ? 11 - bx : bx), cy + by, 2, 2);
+  }
 
   const set = (k: string, v: string) => root.style.setProperty(k, v);
   set('--dark', tone(0));
@@ -756,7 +980,7 @@ let frames = 0;
 function tick(now: number) {
   requestAnimationFrame(tick);
   if (root.classList.contains('plain')) return;
-  const quick = held || glide || now - lastTouch < 300;
+  const quick = held || glide || playing || now - lastTouch < 300;
   if (now - last < (quick ? 15 : 31)) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   if (++frames > 20 && !document.hidden) {
@@ -771,6 +995,7 @@ function tick(now: number) {
   update(now, dt);
   draw(now);
   placeButtons();
+  remote.update(now);
 }
 
 try {
@@ -785,6 +1010,7 @@ try {
     glide = { from: hour, to: hour + 5, at: performance.now() + 300, ms: 3600, live: true };
   }
   requestAnimationFrame(tick);
+  if (remote.wanted()) remote.open();
 } catch (err) {
   console.error(err);
   root.classList.add('noscene');
@@ -795,6 +1021,6 @@ if (import.meta.env.DEV)
     dev: {
       set: (h: number) => { glide = undefined; live = false; hour = h; },
       seen: (n: number) => { for (let i = 0; i < n; i++) seen[i] = true; },
-      state: () => ({ hour, active, seen, links, wake, view, coarse }),
+      state: () => ({ coin, earned, awake, crow: [crow.x * view.px, crow.y * view.px], perch: crow.perch, playing, hour, active, seen, links, wake, view, coarse }),
     },
   });
