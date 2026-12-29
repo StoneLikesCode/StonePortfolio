@@ -17,6 +17,8 @@ There are no runtime libraries. The scene is one WebGL 2 fragment shader.
 | Stones, landscape, water, sky | `src/scene.frag` |
 | Crow and numerals, pixel by pixel | `src/sprites.ts` |
 | The notes the stones play, the wind, the waves and the crickets | `src/sound.ts` |
+| Portal Bow's portals | `src/portals.ts` |
+| The project slots, their panels and the bounce | `src/projects.ts`, `src/pocket.ts`, `src/remote95.css` |
 | The playable Remote 95 | `src/remote95.ts`, `src/remote95.css`, `src/icons95.ts` |
 | Dial, dragging, layout, the ending | `src/main.ts` |
 
@@ -26,6 +28,7 @@ There are no runtime libraries. The scene is one WebGL 2 fragment shader.
 - Click a stone to hear its note, the water to make ripples, or the crow to annoy it.
 - Let the shadow rest on all five stones. Then strike the tall one.
 - Pick up the remote beside "Things I make", or go straight to it at `#remote95`. The sundial is its TV.
+- Pick up the Portal Bow (`#portalbow`) and shoot the picture twice. The crow uses the portals too. `#sundial` opens the notes on how this is made.
 - Click the coin beside "Things I make", but keep an eye on the crow. It is the one who strikes the stones, and it will not while it has the coin. The other secret tracks the stones you have lit.
 - At noon the sun lines up with the eye of the stone.
 

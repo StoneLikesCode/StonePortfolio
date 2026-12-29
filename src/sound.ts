@@ -347,6 +347,34 @@ export function pocket(opening: boolean, ms: number) {
   }
 }
 
+/** Plays a bowstring. */
+export function twang() {
+  if (!on) return;
+  const a = start();
+  partial(a, 165, a.currentTime, 0.16, 0.22);
+  partial(a, 331, a.currentTime, 0.07, 0.14);
+  burst(a, a.currentTime, 0.16, 1500, 0.12);
+}
+
+/** Plays a portal opening. The blue one is higher, as in the mod. */
+export function warp(blue: boolean) {
+  if (!on || !ac) return;
+  const t = ac.currentTime;
+  const k = blue ? 1.3 : 1;
+  for (const f of [220, 223.5, 440.8]) {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.frequency.setValueAtTime(f * k * 0.5, t);
+    osc.frequency.exponentialRampToValueAtTime(f * k, t + 0.22);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1);
+    osc.connect(g).connect(out);
+    osc.start(t);
+    osc.stop(t + 1);
+  }
+}
+
 /** Plays the clink of a coin. */
 export function clink() {
   if (!on) return;
