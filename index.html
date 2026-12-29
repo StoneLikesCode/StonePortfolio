@@ -43,6 +43,8 @@
       <div class="items projects" role="group" aria-labelledby="projects">
         <p id="projects">Projects</p>
         <button id="item95" type="button" aria-pressed="false"><span>Remote 95</span></button>
+        <button id="portalbow-item" type="button" aria-pressed="false"><span>Portal Bow</span></button>
+        <button id="sundial-item" type="button" aria-pressed="false"><span>Sundial</span></button>
       </div>
       <div class="items secrets" role="group" aria-labelledby="secrets">
         <p id="secrets">Secrets</p>
@@ -50,6 +52,8 @@
         <button id="relic" type="button"><canvas width="16" height="16"></canvas><span>Stones 0/5</span></button>
       </div>
       <p class="words"><a href="https://github.com/StoneLikesCode/Remote95">Remote 95</a> is a desktop remote for Google TV that looks like a homepage from 1995. It’s written in Python and GTK, and it pairs with the TV over your home network.</p>
+      <p class="words"><a href="https://github.com/StoneLikesCode/portalbow">Portal Bow</a> is a Minecraft mod, written in Java. Its arrows open two linked portals that you can walk through, shoot through and see through.</p>
+      <p class="words"><a href="https://github.com/StoneLikesCode/StonePortfolio">The sundial</a> is this site’s other face. One WebGL shader draws the landscape live in sixteen colors, and every sound is made in code. It’s written in TypeScript and GLSL with no runtime libraries.</p>
     </article>
     <article data-hour="IV">
       <h2>Say hello</h2>
@@ -75,6 +79,28 @@
     <button id="sound" type="button" aria-pressed="true">Sound on</button>
     <button id="plain" type="button" aria-pressed="false">Just the words</button>
   </div>
+
+  <aside id="portalbow" class="note" tabindex="-1" aria-label="Portal Bow" hidden>
+    <button type="button" class="shut" aria-label="Put the bow back">×</button>
+    <h2>Portal Bow</h2>
+    <p class="try">You’re holding the bow. Click the picture to shoot, twice for a pair, then shoot into one.</p>
+    <p><button type="button" id="volley">Shoot two for me</button></p>
+    <!-- put the YouTube id in data-youtube (the part after "watch?v=") and the placeholder becomes the video -->
+    <div class="video" data-youtube="" data-title="Portal Bow showcase"><p>Showcase video coming soon</p></div>
+    <p>A Minecraft mod that puts portals on arrows. One shot opens an orange portal and another opens a blue one. Walk, fall or shoot into either and you come out of the other at the same speed.</p>
+    <p>You can see through them, too. The mod draws the world again from behind the far portal, or ray-traces a small picture of it when that place is too far away.</p>
+    <p class="made">Java, Fabric, Minecraft 26.3<br><a href="https://github.com/StoneLikesCode/portalbow">See the code on GitHub</a></p>
+  </aside>
+  <aside id="sundial" class="note" tabindex="-1" aria-label="How this sundial is made" hidden>
+    <button type="button" class="shut" aria-label="Close the notes">×</button>
+    <h2>This sundial</h2>
+    <p>There are no image files here. One WebGL shader draws the landscape, sending a ray out from every pixel until it meets stone, grass, water or sky.</p>
+    <p>The shadow is a real one. The hour sets the angle of the light, and the tall stone blocks it.</p>
+    <p>Then the picture is cut down to sixteen colors, with a checkered dither to blend between them. Nine palettes melt into each other over the day.</p>
+    <p>The sound is made in code as well. The stones ring with the overtones of a struck metal bar, and the wind and waves are filtered noise.</p>
+    <p class="try">Right now: <span id="vitals">drawing</span>.</p>
+    <p class="made">TypeScript and GLSL, no libraries at runtime<br><a href="https://github.com/StoneLikesCode/StonePortfolio">Read the code on GitHub</a></p>
+  </aside>
 
   <div id="tube" aria-hidden="true"><i></i></div>
   <div id="desk" hidden>

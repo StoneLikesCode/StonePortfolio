@@ -2,6 +2,8 @@ import frag from './scene.frag?raw';
 import { css, looks, luma, paletteAt, type RGB } from './palettes';
 import { COIN, CROW, ECLIPSE, drawNumeral, drawSprite } from './sprites';
 import * as sound from './sound';
+import { makePortals } from './portals';
+import { portalBow, sundial } from './projects';
 import { plugIn } from './remote95';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -297,6 +299,8 @@ function layout() {
     view.shift = 0.79 - 0.1636 / view.tan;
   }
   // on upright screens the open remote covers the lower 63%, so the stones move up to clear it
+  root.style.setProperty('--ground', `${((1 - view.dark) / 2) * H - 24}px`);
+  portals.clear();
   root.style.setProperty('--lift', `${Math.max(0, project(0, 0.5, RADIUS)[1] * view.px + 14 - H * 0.37)}px`);
 }
 
@@ -384,9 +388,13 @@ function showPage(announce = false) {
  *
  * @remarks
  * `fx` and `fy` are where its flight began and `t` is the progress of that flight, 0 to 1.
+ * `door` is the way in and out if the flight goes through portals.
  * A `perch` of 5 is the tall stone and 6 the coin's slot in the inventory. `next` is the time of its next idle movement.
  */
-const crow = { x: 0, y: 0, fx: 0, fy: 0, t: 1, perch: -1, left: true, next: 0, pose: 'sit' as keyof typeof CROW };
+const crow: {
+  x: number; y: number; fx: number; fy: number; t: number; perch: number; left: boolean; next: number; pose: keyof typeof CROW;
+  door?: [[number, number], [number, number]];
+} = { x: 0, y: 0, fx: 0, fy: 0, t: 1, perch: -1, left: true, next: 0, pose: 'sit' };
 
 /** Whether the coin is in its slot, about to be stolen, or in the crow's beak. */
 let coin: 'slot' | 'wanted' | 'stolen' = 'slot';
@@ -556,7 +564,23 @@ function flyTo(i: number) {
   crow.fy = crow.y;
   crow.perch = i;
   crow.t = still.matches || crow.x === 0 ? 1 : 0;
+  crow.door = crow.t ? undefined : portals.route(crow.x, crow.y);
 }
+
+/** Whether the visitor is holding the Portal Bow. */
+let bow = false;
+
+const portals = makePortals({
+  size: () => [view.w, ((1 - view.dark) / 2) * view.h - 8],
+  still: () => still.matches,
+  spark: (x, y, n) => puff(x, y, n, true),
+  // every shot sends the crow through the pair, and it changes course if the portals close
+  change: (paired) => {
+    if (still.matches || (!paired && !crow.door)) return;
+    [crow.fx, crow.fy, crow.t] = [crow.x, crow.y, 0];
+    crow.door = portals.route(crow.x, crow.y);
+  },
+});
 
 /**
  * Advances the crow's flight, or its fidgeting when perched.
@@ -565,7 +589,7 @@ function flyTo(i: number) {
  * @param dt - Seconds since the last frame.
  */
 function moveCrow(now: number, dt: number) {
-  const [px, py] = perchPoint(crow.perch);
+  const [px, py] = crow.door && crow.t < 1 ? [crow.door[0][0], crow.door[0][1] + 4] : perchPoint(crow.perch);
   if (crow.t < 1) {
     const far = Math.hypot(px - crow.fx, py - crow.fy);
     crow.t = Math.min(1, crow.t + dt / (0.5 + far / 190));
@@ -577,6 +601,13 @@ function moveCrow(now: number, dt: number) {
     const glideNow = e > 0.62 && e < 0.9;
     crow.pose = glideNow ? 'mid' : (['up', 'mid', 'down', 'mid'] as const)[Math.floor(now / 75) % 4];
     crow.next = now + 1200;
+    if (crow.t === 1 && crow.door) {
+      // in through one portal and on from the other
+      const [x, y] = crow.door[1];
+      puff(px, py - 4, 6, true);
+      puff(x, y, 6, true);
+      [crow.x, crow.y, crow.fx, crow.fy, crow.t, crow.door] = [x, y + 4, x, y + 4, 0, undefined];
+    }
   } else {
     crow.x = px;
     crow.y = py;
@@ -651,6 +682,7 @@ const letGo = (e: PointerEvent) => {
     return;
   }
   if (e.type === 'pointercancel') return;
+  if (bow) return portals.shoot(e.clientX / view.px, (e.clientY - stageTop()) / view.px);
   const what = pick(e);
   if (what === 'crow') {
     if (coin === 'stolen') returnCoin();
@@ -675,6 +707,7 @@ addEventListener('wheel', (e) => {
 }, { passive: true });
 addEventListener('keydown', (e) => {
   if (root.classList.contains('plain') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && notes.some((n) => n.isOpen())) return notes.forEach((n) => n.close());
   if (remote.key(e)) {
     e.preventDefault();
     return;
@@ -720,6 +753,7 @@ function setPlain(on: boolean) {
 }
 $('plain').addEventListener('click', () => {
   remote.close(true);
+  notes.forEach((n) => n.close(true));
   setPlain(!root.classList.contains('plain'));
 });
 
@@ -755,6 +789,21 @@ const remote = plugIn({
   pages: pages.map((p) => p.querySelector('h2')!.textContent!),
   page: () => active,
   open: goToStone,
+});
+
+/** The projects that open a panel of notes. */
+const notes = [
+  portalBow((held) => {
+    bow = held;
+    root.classList.toggle('bow', held);
+    if (!held) portals.clear();
+  }),
+  sundial(),
+];
+$('volley').addEventListener('click', () => {
+  const h = ((1 - view.dark) / 2) * view.h;
+  portals.shoot(view.w * 0.17, h * 0.42);
+  setTimeout(() => bow && portals.shoot(view.w * 0.5, h * 0.56), 500);
 });
 $('item95').addEventListener('click', () => (remote.isOpen() ? remote.close() : remote.open()));
 
@@ -835,8 +884,10 @@ function update(now: number, dt: number) {
   drawRelic();
   if (crow.perch < 5 && calm && aim < 0) flyTo(active);
   if (crow.perch < 0) flyTo(active);
-  lean += ((still.matches ? 0 : leanTo) - lean) * Math.min(1, dt * 2.5);
+  // the view holds still while the bow is out, so portals stay where they were put
+  if (!bow) lean += ((still.matches ? 0 : leanTo) - lean) * Math.min(1, dt * 2.5);
   cam.x = lean;
+  portals.update(dt);
   moveCrow(now, dt);
   peck(now);
   for (const d of dust) {
@@ -924,6 +975,8 @@ function draw(now: number) {
       for (const [a, b] of [[0, 0], [-1, 0], [1, 0], [-2, -1 - flap], [2, -1 - flap]]) pen.fillRect(Math.round(x) + a, Math.round(y) + b, 1, 1);
     }
 
+  portals.draw(pen, scene, now, (c) => css(toneOf(c)));
+
   const rows = CROW[crow.pose];
   const cx = Math.round(crow.x) - 6;
   const cy = Math.round(crow.y) - 8;
@@ -975,6 +1028,10 @@ let last = 0;
 let slow = 0;
 let frames = 0;
 
+/** Frames drawn since {@link counted}, for the notes on this site. */
+let drawn = 0;
+let counted = 0;
+
 /**
  * Runs the animation, at about 30 frames a second when idle.
  *
@@ -999,6 +1056,12 @@ function tick(now: number) {
   draw(now);
   placeButtons();
   remote.update(now);
+  drawn++;
+  if (now - counted > 1000) {
+    $('vitals').textContent = `${view.w} × ${view.h} pixels, ${Math.round((drawn * 1000) / (now - counted))} times a second`;
+    drawn = 0;
+    counted = now;
+  }
 }
 
 try {
@@ -1014,6 +1077,7 @@ try {
   }
   requestAnimationFrame(tick);
   if (remote.wanted()) remote.open();
+  notes.find((n) => n.wanted())?.open();
 } catch (err) {
   console.error(err);
   root.classList.add('noscene');
@@ -1024,6 +1088,6 @@ if (import.meta.env.DEV)
     dev: {
       set: (h: number) => { glide = undefined; live = false; hour = h; },
       seen: (n: number) => { for (let i = 0; i < n; i++) seen[i] = true; },
-      state: () => ({ coin, earned, awake, crow: [crow.x * view.px, crow.y * view.px], perch: crow.perch, playing, hour, active, seen, links, wake, view, coarse }),
+      state: () => ({ portals: portals.route(0, 0), door: crow.door, coin, earned, awake, crow: [crow.x * view.px, crow.y * view.px], perch: crow.perch, playing, hour, active, seen, links, wake, view, coarse }),
     },
   });
