@@ -8,8 +8,11 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23e9ae9a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23fff5dc' d='M9 2h4v4H9z'/%3E%3Cpath fill='%23191a26' d='M0 13h16v3H0zM5 4h1V3h3v10H5z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/src/style.css">
+<noscript><style>#glass { display: none; }</style></noscript>
 </head>
 <body>
+<!-- black glass over the site, which breaks on the third click. Its loading bar and words are in src/glass.ts -->
+<button id="glass" type="button"><span aria-live="polite"></span></button>
 <main>
   <div id="stage">
     <canvas id="scene" aria-hidden="true"></canvas>
@@ -21,7 +24,9 @@
     <p id="role">Integration engineer by day. Freelance full stack developer when the sun goes down.</p>
   </header>
 
-  <nav id="dial" aria-label="Hour stones"></nav>
+  <nav id="dial" aria-label="Hour stones and the ship">
+    <button id="board" type="button"><span>Climb aboard</span></button>
+  </nav>
 
   <div id="pages">
     <article data-hour="VIII">
@@ -82,6 +87,20 @@
     </article>
   </div>
 
+  <!-- The deck of the pirate ship. Everything on it is a button with class "prop":
+         data-at       how far across the deck (-1 is the left rail, 1 the right) and how far toward the bow (4 is near, 11 far)
+         data-on       "barrel" to stick it in one, "crate" to stand it on one, "mast" to nail it to the middle mast, where it
+                       needs no data-at and there is room for one, or leave it out to put it on the planks
+         data-tilt     how far it leans in a barrel or on the mast, or is turned round anywhere else, in degrees
+       A project has data-project, the id of its slot in "Things I make", and opens the same panel.
+       An ambition has data-icon ("bottle", "map" or "spyglass"), its name, and what it says in data-note. -->
+  <section id="deck" tabindex="-1" aria-label="The deck of the pirate ship">
+    <div id="log" aria-live="polite">
+      <h2>On deck</h2>
+      <p>Yar</p>
+    </div>
+  </section>
+
   <p id="hint" aria-hidden="true">Drag me</p>
 
   <div id="tools">
@@ -89,6 +108,7 @@
     <button id="look" type="button" title="Change the palette"></button>
     <button id="sound" type="button" aria-pressed="true">Sound on</button>
     <button id="plain" type="button" aria-pressed="false">Just the words</button>
+    <button id="ashore" type="button">Back to shore</button>
   </div>
 
   <aside id="portalbow" class="note" tabindex="-1" aria-label="Portal Bow" hidden>

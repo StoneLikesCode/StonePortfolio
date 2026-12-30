@@ -2,6 +2,8 @@
 @import '@fontsource/dotgothic16/latin-400.css';
 @import './remote95.css';
 @import './skills.css';
+@import './deck.css';
+@import './glass.css';
 
 /* --px is one pixel of the picture. Colors are written by main.ts from the live palette. */
 :root {

@@ -6,6 +6,8 @@ precision highp sampler2D;
 
 uniform vec2 uRes;
 uniform float uTime, uTanV, uShift, uDark;
+uniform vec4 uTurn;       // cosine and sine of the camera's yaw and roll
+uniform float uFade;      // how much of the picture has gone dark, on the way through the sail
 uniform vec3 uCam;
 uniform vec3 uLight;      // direction to the light that casts shadows
 uniform float uKey;       // light strength, 0 at the horizon
@@ -18,10 +20,14 @@ uniform vec3 uPal[16];
 uniform int uMono;        // 0 = full palette, otherwise number of tones
 uniform vec3 uMonoPal[4];
 uniform sampler2D uNoise;
+uniform sampler2D uBoat;  // the pirate ship, drawn by ship.frag, or its deck by deck.frag
+uniform sampler2D uKit;   // the things on the deck: their colors are in its last row
+uniform vec3 uBoatAt;     // where in the picture it meets the water, and the strength of its reflection
 out vec4 o;
 
 // palette layout: 0 darkest | 1-4 grass | 5-8 stone | 9-13 sky | 14 light | 15 ember
 const float GRASS = 0., STONE = 1., SKY = 2., DARK = 3., LIGHT = 4., EMBER = 5.;
+const float THING = 6.;   // lying on the deck, with a color of its own
 const float GY = .82, R0 = 6.5, H = 9.;
 const float CUT = 2.05;   // height of each lower slab when the stone comes apart
 const float HOLE = 7.02;  // eye of the tall stone, in line with the noon sun
@@ -244,24 +250,34 @@ int slot(float ramp, float i) {
   if (ramp == SKY) return k + 9;
   return ramp == DARK ? 0 : ramp == LIGHT ? 14 : 15;
 }
+vec3 own;                 // color of the thing at this pixel, if there is one
+vec3 tone(float ramp, float i) {
+  if (ramp != THING) return uPal[slot(ramp, i)];
+  // seen by the light of the hour, which is the color that stone has in it
+  vec3 light = uPal[slot(STONE, i)];
+  return min(own * mix(light, vec3(dot(light, vec3(.3, .59, .11))), .35) * 1.25, 1.);
+}
 vec3 ink(vec2 s, ivec2 px) {
   float b = bayer4(px);
   float x = clamp(s.y, 0., 1.) * 4.;
   if (uMono > 0) {
-    int lo = slot(s.x, floor(min(x, 3.999))), hi = slot(s.x, min(floor(x) + 1., 4.));
-    float l = dot(mix(uPal[lo], uPal[hi], fract(x)), vec3(.3, .59, .11));
+    vec3 lo = tone(s.x, floor(min(x, 3.999))), hi = tone(s.x, min(floor(x) + 1., 4.));
+    float l = dot(mix(lo, hi, fract(x)), vec3(.3, .59, .11));
     l = smoothstep(.16, .9, l);
     float m = float(uMono - 1);
     return uMonoPal[int(clamp(floor(l * m + b), 0., m))];
   }
   // less than full dither, so flat bands of color survive between the patterns
   float i = clamp(floor(x + .5 + (b - .5) * .78), 0., 4.);
-  return uPal[slot(s.x, i)];
+  return tone(s.x, i);
 }
 
 void main() {
   vec2 ndc = gl_FragCoord.xy / uRes * 2. - 1.;
-  vec3 rd = normalize(vec3(ndc.x * uTanV * uRes.x / uRes.y, (ndc.y - uShift) * uTanV, -1.));
+  ndc.x *= uRes.x / uRes.y;
+  vec2 q = vec2(ndc.x * uTurn.z + ndc.y * uTurn.w, ndc.y * uTurn.z - ndc.x * uTurn.w);
+  vec3 rd = normalize(vec3(q.x * uTanV, (q.y - uShift) * uTanV, -1.));
+  rd.xz = vec2(rd.x * uTurn.x - rd.z * uTurn.y, rd.x * uTurn.y + rd.z * uTurn.x);
   vec3 ro = uCam;
   ivec2 px = ivec2(gl_FragCoord.xy);
 
@@ -333,17 +349,30 @@ void main() {
       }
     }
     s.y = mix(s.y, .42, smoothstep(24., 60., t) * .5);
-  } else if (rd.y < 0.) {
-    vec3 w = ro + rd * (-uCam.y / rd.y);
-    s = water(w, rd);
-    float haze = smoothstep(-.03, 0., rd.y);
-    if (s.x == SKY) s.y = mix(s.y, .8, haze * .6);
   } else {
-    s = sky(rd, false);
+    vec4 boat = texelFetch(uBoat, px, 0);
+    if (boat.a > .5) {
+      s = vec2(round(boat.x * 8.), boat.y);
+      own = texelFetch(uKit, ivec2(round(boat.z * 255.), 16), 0).rgb;
+    }
+    else if (rd.y < 0.) {
+      vec3 w = ro + rd * (-uCam.y / rd.y);
+      s = water(w, rd);
+      float haze = smoothstep(-.03, 0., rd.y);
+      if (s.x == SKY) s.y = mix(s.y, .8, haze * .6);
+      // the ship's reflection, pulled apart by the waves as it nears the shore
+      vec2 plumb = vec2(-uTurn.w, uTurn.z);
+      float down = dot(uBoatAt.xy - gl_FragCoord.xy, plumb);
+      float sway = (n2(vec2(w.x * .1, w.z * .9 - uTime * .8)) - .5) * (1. + down * .22);
+      ivec2 m = px + ivec2(round(plumb * down * 2. + vec2(plumb.y, -plumb.x) * sway));
+      bool there = m == clamp(m, ivec2(0), ivec2(uRes) - 1) && texelFetch(uBoat, m, 0).a > .5;
+      if (s.x == SKY && down > 0. && there) s.y -= .34 * uBoatAt.z;
+    } else s = sky(rd, false);
   }
 
   // the bank nearest the viewer falls dark, which is where the words go
   float dark = smoothstep(uDark + .2, uDark, ndc.y);
-  if (s.x < 1.5) s.y -= dark * 1.1; else if (dark > .5) s = vec2(GRASS, 0.);
+  if (s.x < 1.5 || s.x == THING) s.y -= dark * 1.1; else if (dark > .5) s = vec2(GRASS, 0.);
+  if (uFade > bayer4(px)) s = vec2(DARK, 0.);
   o = vec4(ink(s, px), 1.);
 }

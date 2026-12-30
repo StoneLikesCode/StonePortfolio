@@ -12,6 +12,24 @@ export function only(p: Project) {
   current = p;
 }
 
+/** What follows the `#` in the address while no project is out. */
+let home = '';
+
+/** Shows a name after the `#` in the address, or the place the visitor is in. */
+export function address(name = home) {
+  history.replaceState(null, '', location.pathname + location.search + (name && `#${name}`));
+}
+
+/** Sets the place the address goes back to when a project is put away. */
+export function setHome(name: string) {
+  home = name;
+  address();
+}
+
+/** The place in the picture that projects come from and go back to, if not their slots. */
+let spot: HTMLElement | undefined;
+export const pickFrom = (el?: HTMLElement) => (spot = el);
+
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
@@ -58,9 +76,9 @@ export function flight(o: {
 
       const sheet = document.documentElement.classList.contains('tall');
       const to = (sheet ? o.sheet : o.target).getBoundingClientRect();
-      const size = o.item.querySelector('canvas')!.getBoundingClientRect();
+      const size = (spot ?? o.item.querySelector('canvas')!).getBoundingClientRect();
       // from another page the slot is out of sight, so the icon grows from nothing in place
-      const near = o.item.closest('article')!.classList.contains('on') && size.width > 0;
+      const near = (!!spot || o.item.closest('article')!.classList.contains('on')) && size.width > 0;
       const w = size.width || 48;
       const [x1, y1] = [to.left + to.width / 2, to.top + to.height / 2];
       const [x0, y0, s] = near ? [size.left + w / 2, size.top + w / 2, 1] : [x1, y1, 0.01];

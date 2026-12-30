@@ -1,14 +1,21 @@
 import frag from './scene.frag?raw';
 import { css, looks, luma, paletteAt, type RGB } from './palettes';
-import { COIN, CROW, ECLIPSE, drawNumeral, drawSprite } from './sprites';
+import { COIN, CROW, ECLIPSE, drawFlier, drawNumeral, drawSprite } from './sprites';
 import * as sound from './sound';
 import { drawSkills } from './skills';
 import { makePortals } from './portals';
 import { portalBow, sundial } from './projects';
+import { anchor, makeShip, ship } from './ship';
 import { plugIn } from './remote95';
+import { clamp, mod, pixelSize, smooth } from './maths';
+import { raiseGlass } from './glass';
+import { pickFrom, setHome } from './pocket';
+import { deck, deckPerch, onIsle, props, stockDeck } from './deck';
+import { chase, HOMEWARD, OUTWARD, type Point, type Shot } from './voyage';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
+const site = document.querySelector('main')!;
 const stage = $('stage');
 const scene = $<HTMLCanvasElement>('scene');
 const sprites = $<HTMLCanvasElement>('sprites');
@@ -22,18 +29,6 @@ const mail = $<HTMLAnchorElement>('mail');
 mail.href = `mailto:${mail.dataset.user}@${mail.dataset.host}?subject=${encodeURIComponent('Hello from your sundial')}`;
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-
-/** Limits a value to a range, 0 to 1 by default. */
-const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-
-/** Remainder that is never negative, unlike `%`. */
-const mod = (v: number, n: number) => ((v % n) + n) % n;
-
-/** Smoothstep from 0 at `a` to 1 at `b`. */
-const smooth = (a: number, b: number, v: number) => {
-  const k = clamp((v - a) / (b - a));
-  return k * k * (3 - 2 * k);
-};
 
 /**
  * Hour marked by each stone, in page order.
@@ -153,17 +148,36 @@ const view = { w: 1, h: 1, px: 3, tan: 0.42, shift: 0.38, dark: -0.6 };
 let lean = 0;
 let leanTo = 0;
 
+/** Where the visitor is: ashore, on the way to the ship, on its deck, or on the way back. */
+let place: 'shore' | 'out' | 'deck' | 'back' = 'shore';
+
+/** Whether the camera is flying. */
+const flying = () => place === 'out' || place === 'back';
+
+/** The camera on the shore, where {@link view} is framed. */
+const ashore = (): Shot => ({ ...cam, yaw: 0, roll: 0, tan: view.tan, shift: view.shift, dark: view.dark, fade: 0 });
+
+/** The camera in use. */
+let shot = ashore();
+
+/** Distance of a point in front of the camera, which is negative behind it. */
+const depth = (x: number, z: number, s = shot) => (x - s.x) * Math.sin(s.yaw) - (z - s.z) * Math.cos(s.yaw);
+
 /**
  * Converts a point in the world to a position in the picture.
  *
  * @returns The x and y position in picture pixels.
  */
-function project(x: number, y: number, z: number): [number, number] {
-  const d = cam.z - z;
-  const nx = (x - cam.x) / (d * view.tan * (view.w / view.h));
-  const ny = view.shift + (y - cam.y) / (d * view.tan);
-  return [((nx + 1) / 2) * view.w, ((1 - ny) / 2) * view.h];
+function project(x: number, y: number, z: number, s = shot): [number, number] {
+  const d = depth(x, z, s) * s.tan;
+  const nx = ((x - s.x) * Math.cos(s.yaw) + (z - s.z) * Math.sin(s.yaw)) / d;
+  const ny = s.shift + (y - s.y) / d;
+  const [c, r] = [Math.cos(s.roll), Math.sin(s.roll)];
+  return [((((nx * c - ny * r) * view.h) / view.w + 1) / 2) * view.w, ((1 - (nx * r + ny * c)) / 2) * view.h];
 }
+
+/** Height in picture pixels where the ground goes dark. */
+const darkRow = () => ((1 - (place === 'deck' ? deck.dark : shot.dark)) / 2) * view.h;
 
 /**
  * Position of an hour stone on the ground.
@@ -181,10 +195,51 @@ const stoneAt = (i: number) => {
 const gl = scene.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 
 /** Uniform locations by name. */
-const at: Record<string, WebGLUniformLocation | null> = {};
+type Uniforms = Record<string, WebGLUniformLocation | null>;
+
+/** The scene's program and its uniforms, once {@link setup} has run. */
+let picture: { prog: WebGLProgram; at: Uniforms };
+
+/** The pirate ship's pass, once {@link setup} has run. */
+let boat: ReturnType<typeof makeShip<Uniforms>>;
+
+/** Starts compiling a fragment shader that covers the whole picture. */
+function start(g: WebGL2RenderingContext, src: string) {
+  const prog = g.createProgram()!;
+  const add = (type: number, text: string) => {
+    const s = g.createShader(type)!;
+    g.shaderSource(s, text);
+    g.compileShader(s);
+    g.attachShader(prog, s);
+  };
+  add(g.VERTEX_SHADER, `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`);
+  add(g.FRAGMENT_SHADER, src);
+  g.linkProgram(prog);
+  return prog;
+}
 
 /**
- * Compiles the scene shader and uploads its noise texture.
+ * Waits for a program and finds its uniforms.
+ *
+ * @throws Error if the shader does not compile or link.
+ */
+function finish(g: WebGL2RenderingContext, prog: WebGLProgram) {
+  if (!g.getProgramParameter(prog, g.LINK_STATUS)) {
+    const logs = g.getAttachedShaders(prog)!.map((s) => g.getShaderInfoLog(s));
+    throw new Error([...logs, g.getProgramInfoLog(prog)].filter(Boolean).join('\n') || 'shader');
+  }
+  const at: Uniforms = {};
+  const n = g.getProgramParameter(prog, g.ACTIVE_UNIFORMS) as number;
+  for (let i = 0; i < n; i++) {
+    const name = g.getActiveUniform(prog, i)!.name;
+    at[name.replace('[0]', '')] = g.getUniformLocation(prog, name);
+  }
+  return at;
+}
+
+/**
+ * Compiles the scene shader, uploads its noise texture and sends for the ship.
  *
  * @remarks
  * The texture's second channel is the first one offset by (37, 239), which lets the shader
@@ -192,26 +247,13 @@ const at: Record<string, WebGLUniformLocation | null> = {};
  *
  * @throws Error if the shader does not compile or link.
  */
-function setup(g: WebGL2RenderingContext) {
-  const make = (type: number, src: string) => {
-    const s = g.createShader(type)!;
-    g.shaderSource(s, src);
-    g.compileShader(s);
-    if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s) ?? 'shader');
-    return s;
-  };
-  const prog = g.createProgram()!;
-  g.attachShader(prog, make(g.VERTEX_SHADER, `#version 300 es
-void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`));
-  g.attachShader(prog, make(g.FRAGMENT_SHADER, frag));
-  g.linkProgram(prog);
-  if (!g.getProgramParameter(prog, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(prog) ?? 'link');
-  g.useProgram(prog);
-  const n = g.getProgramParameter(prog, g.ACTIVE_UNIFORMS) as number;
-  for (let i = 0; i < n; i++) {
-    const name = g.getActiveUniform(prog, i)!.name;
-    at[name.replace('[0]', '')] = g.getUniformLocation(prog, name);
-  }
+async function setup(g: WebGL2RenderingContext) {
+  const prog = start(g, frag);
+  // in the background where the browser can, so the glass in front cracks without a hitch
+  const later = g.getExtension('KHR_parallel_shader_compile');
+  if (!later) await new Promise((r) => setTimeout(r, 50)); // it will freeze, so let the loading bar be drawn first
+  while (later && !g.getProgramParameter(prog, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 16));
+  picture = { prog, at: finish(g, prog) };
   const S = 256;
   let seed = 7;
   const rnd = () => {
@@ -231,6 +273,8 @@ void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position
   g.texImage2D(g.TEXTURE_2D, 0, g.RG16F, S, S, 0, g.RG, g.FLOAT, data);
   g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
   g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+  boat = makeShip(g, (src) => start(g, src), (p) => finish(g, p));
+  boat.stock(things.kit);
 }
 
 /** Highest position for the drag hint, in CSS pixels, that keeps it below the tagline. */
@@ -238,9 +282,10 @@ let hintTop = 0;
 
 /** Extra CSS pixels per picture pixel, raised when the device cannot keep up. */
 let coarse = 0;
-const dial = $('dial');
 
 drawSkills();
+
+const board = $('board');
 
 /** Invisible buttons over the hour stones, for clicks, keyboards and screen readers. */
 const buttons = pages.map((page, i) => {
@@ -251,7 +296,7 @@ const buttons = pages.map((page, i) => {
     sendCrow(i);
     goToStone(i);
   });
-  dial.append(b);
+  board.before(b);
   return b;
 });
 
@@ -259,14 +304,13 @@ const buttons = pages.map((page, i) => {
  * Fits the picture, title and text to the window.
  *
  * @remarks
- * Pixel size grows with the window so the composition stays the same on any screen.
- * The camera then frames the stones above the space that the longest page needs.
+ * The camera frames the stones above the space that the longest page needs.
  */
 function layout() {
   const W = innerWidth;
   const H = innerHeight;
   const tall = W < H;
-  view.px = Math.max(2, Math.round(tall ? W / (W < 600 ? 195 : 270) : Math.min(H / 290, W / 380))) + coarse;
+  view.px = pixelSize(W, H) + coarse;
   view.w = Math.ceil(W / view.px);
   view.h = Math.ceil(H / view.px);
   for (const c of [scene, sprites]) {
@@ -277,6 +321,7 @@ function layout() {
   }
   const aspect = view.w / view.h;
   gl?.viewport(0, 0, view.w, view.h);
+  if (gl) boat.resize(view.w, view.h);
 
   const grid = view.px;
   const fit = (W - 8) / (grid * 190);
@@ -292,7 +337,8 @@ function layout() {
   root.style.setProperty('--text-n', String(text));
   root.style.setProperty('--head', `${43 * (!tall && fine >= 4 ? 2 : 1)}px`);
 
-  hintTop = $('role').getBoundingClientRect().bottom + 26;
+  const role = $('role').getBoundingClientRect();
+  hintTop = role.bottom + 26;
   const tallest = Math.max(...[...pages, secret].map((p) => p.offsetHeight));
   const box = $('pages').getBoundingClientRect();
   view.dark = 1 - (2 * (box.bottom - tallest - 10)) / H;
@@ -303,14 +349,21 @@ function layout() {
     view.tan = Math.max(0.43, 0.42 / aspect, 0.531 / (0.59 - view.dark));
     view.shift = 0.79 - 0.1636 / view.tan;
   }
+  anchor(view, cam.z, !tall && role.top < H / 2 ? (2 * role.right) / W - 1 : -1);
   // on upright screens the open remote covers the lower 63%, so the stones move up to clear it
   root.style.setProperty('--ground', `${((1 - view.dark) / 2) * H - 24}px`);
   portals.clear();
-  root.style.setProperty('--lift', `${Math.max(0, project(0, 0.5, RADIUS)[1] * view.px + 14 - H * 0.37)}px`);
+  root.style.setProperty('--lift', `${Math.max(0, project(0, 0.5, RADIUS, ashore())[1] * view.px + 14 - H * 0.37)}px`);
+  things.frame(view);
 }
 
-/** Keeps the buttons over the stones as the camera drifts. */
+/** Keeps the buttons over the stones and the ship as the camera drifts. */
 function placeButtons() {
+  if (place !== 'shore') return;
+  const [bx, sea] = project(ship.x, 0, ship.z);
+  const [, flag] = project(ship.x, 17 * ship.size, ship.z);
+  const tall = Math.max(44, (sea - flag) * view.px);
+  board.style.cssText = `left:${bx * view.px - tall * 0.55}px;top:${sea * view.px - tall}px;width:${tall * 1.1}px;height:${tall}px`;
   buttons.forEach((b, i) => {
     const [x, z] = stoneAt(i);
     const [cx, y0] = project(x, 0.7, z);
@@ -439,6 +492,10 @@ let leaveAt = 0;
  * @param byHand - Whether the visitor asked, rather than the shadow resting there.
  */
 function sendCrow(i: number, byHand = true) {
+  if (place !== 'shore') {
+    if (byHand) sound.caw();
+    return;
+  }
   if (byHand) {
     if (i === 5) sound.strike(-1);
     else hitStone(i);
@@ -552,6 +609,7 @@ drawSprite($('coin').querySelector('canvas')!.getContext('2d')!, COIN, 0, 0, fal
 
 /** Where the crow stands on a perch, in picture pixels. */
 const perchPoint = (i: number): [number, number] => {
+  if (place === 'deck') return deckPerch(i === 5);
   if (i === 6) {
     const r = $('coin').getBoundingClientRect();
     const label = $('secrets').getBoundingClientRect();
@@ -560,6 +618,14 @@ const perchPoint = (i: number): [number, number] => {
   if (i === 5) return project(0.35, 9.45 + wake * 1.3, 0);
   const [x, z] = stoneAt(i);
   return project(x, TOPS[i], z);
+};
+
+/** Where the crow stands on a perch, in the world. From the inventory it leaves by the nearest stone. */
+const perchSpot = (i: number): Point => {
+  if (i === 5) return [0.35, 9.45 + wake * 1.3, 0];
+  const n = i < 0 || i > 4 ? Math.max(active, 0) : i;
+  const [x, z] = stoneAt(n);
+  return [x, TOPS[n], z];
 };
 
 /** Sends the crow to another perch. */
@@ -576,7 +642,7 @@ function flyTo(i: number) {
 let bow = false;
 
 const portals = makePortals({
-  size: () => [view.w, ((1 - view.dark) / 2) * view.h - 8],
+  size: () => [view.w, darkRow() - 8],
   still: () => still.matches,
   spark: (x, y, n) => puff(x, y, n, true),
   // every shot sends the crow through the pair, and it changes course if the portals close
@@ -625,6 +691,119 @@ function moveCrow(now: number, dt: number) {
   }
 }
 
+/** When the flight began, when the crow last beat its wings and when it reached the deck, in milliseconds. */
+let sailed = 0;
+let beaten = 0;
+let boarded = -1e9;
+
+/** Where the crow takes off or lands, in the world. */
+let nest: Point = [0, 0, 0];
+
+/** The crow as the flying camera sees it: size, tilt and whether it faces the camera. */
+let flier: { span: number; bank: number; front: boolean } | undefined;
+
+/** Distance between the crow's wing tips, in world units. */
+const WINGS = 1.25;
+
+/** Its size when it leaves the camera behind, in picture pixels. */
+const arrival = () => (WINGS / (7.5 * view.tan * 2)) * view.h;
+
+/** Leaves the shore for the ship, with the camera following the crow. */
+function setSail() {
+  if (place !== 'shore') return;
+  remote.close(true);
+  notes.forEach((n) => n.close(true));
+  portals.clear();
+  if (coin === 'wanted') setCoin('slot');
+  aim = -1;
+  leaveAt = 0;
+  held = false;
+  nest = perchSpot(crow.perch);
+  $('hint').classList.add('gone');
+  sound.caw();
+  root.classList.add('away');
+  if (still.matches) return climbAboard();
+  sound.soar(OUTWARD / 1000);
+  place = 'out';
+  sailed = performance.now();
+}
+
+/** Arrives on the deck, out of the dark of the skull's eye. */
+function climbAboard() {
+  place = 'deck';
+  boarded = performance.now();
+  flier = undefined;
+  root.classList.add('aboard');
+  setHome('deck');
+  // the crow comes in ahead of the camera and settles by the mast
+  Object.assign(crow, { x: view.w / 2, y: view.h * 0.45, fx: view.w / 2, fy: view.h * 0.45, t: still.matches ? 1 : 0, perch: 0, door: undefined });
+  $('deck').focus({ preventScroll: true });
+}
+
+/** Leaves the deck for the shore. */
+function goAshore() {
+  if (place !== 'deck') return;
+  remote.close(true);
+  notes.forEach((n) => n.close(true));
+  portals.clear();
+  pickFrom();
+  things.reset();
+  setHome('');
+  root.classList.remove('aboard');
+  nest = perchSpot(active);
+  sound.caw();
+  if (still.matches) return land();
+  sound.soar(HOMEWARD / 1000);
+  place = 'back';
+  sailed = performance.now();
+}
+
+/** Arrives back on the shore. */
+function land() {
+  place = 'shore';
+  shot = ashore();
+  flier = undefined;
+  root.classList.remove('away', 'aboard');
+  crow.perch = Math.max(active, 0);
+  crow.t = 1;
+  [crow.x, crow.y] = perchPoint(crow.perch);
+  board.focus({ preventScroll: true });
+}
+
+/** Cuts a flight short. */
+const hurry = () => (place === 'out' ? climbAboard() : land());
+
+/** Puts the camera where it should be, and the crow in front of it if they are flying. */
+function moveCamera(now: number) {
+  if (place === 'shore') return (shot = ashore());
+  if (place === 'deck') {
+    // a stretch of open sea, whose horizon rocks while the deck stays put
+    const s = still.matches ? 0 : now / 1000;
+    const wait = boat.settled('deck') ? 0 : 1;
+    if (wait) boarded = now;
+    shot = {
+      x: 0, y: 9, z: -400, yaw: 0, roll: 0.02 * Math.sin(s * 0.6), tan: deck.tan, shift: deck.shift + 0.014 * Math.sin(s * 0.47),
+      dark: deck.dark, fade: still.matches ? wait : 1 - clamp((now - boarded) / 700),
+    };
+    return;
+  }
+  const out = place === 'out';
+  const k = clamp((now - sailed) / (out ? OUTWARD : HOMEWARD));
+  if (k === 1) return hurry();
+  const flight = chase(out ? k : 1 - k, ashore(), nest);
+  shot = flight.shot;
+  const [x, y, z] = flight.crow;
+  [crow.x, crow.y] = project(x, y, z);
+  const span = (WINGS / (depth(x, z) * shot.tan * 2)) * view.h;
+  // near the shore it is small enough for its usual drawings
+  flier = (out ? k : 1 - k) > 0.05 ? { span, bank: flight.bank, front: !out } : undefined;
+  if (!flier) crow.pose = (['up', 'mid', 'down', 'mid'] as const)[Math.floor(now / 75) % 4];
+  crow.left = false;
+}
+
+board.addEventListener('click', setSail);
+$('ashore').addEventListener('click', goAshore);
+
 let held = false;
 
 /** CSS pixels travelled since the pointer went down. More than 5 makes it a drag, not a click. */
@@ -638,10 +817,11 @@ let sunY = 0;
 const stageTop = () => stage.getBoundingClientRect().top;
 
 /** Finds what is under the pointer. */
-const pick = (e: PointerEvent): 'crow' | 'tall' | '' => {
+const pick = (e: PointerEvent): 'crow' | 'tall' | 'isle' | '' => {
   const x = e.clientX / view.px;
   const y = (e.clientY - stageTop()) / view.px;
   if (Math.abs(x - crow.x) < 11 && y > crow.y - 14 && y < crow.y + 6) return 'crow';
+  if (place === 'deck') return onIsle(x, y) ? 'isle' : '';
   const [l, base] = project(-1.35, 0.8, 0.6);
   const [r, top] = project(1.35, 9.6 + wake * 1.4, 0.6);
   return x > l && x < r && y > top && y < base ? 'tall' : '';
@@ -656,6 +836,7 @@ const nudge = (h: number) => {
   $('hint').classList.add('gone');
 };
 stage.addEventListener('pointerdown', (e) => {
+  if (flying()) return hurry();
   held = true;
   moved = 0;
   lastX = e.clientX;
@@ -694,7 +875,8 @@ const letGo = (e: PointerEvent) => {
     else sound.caw();
     flyTo(crow.perch === 5 ? Math.max(active, 0) : 5);
   } else if (what === 'tall') sendCrow(5);
-  else {
+  else if (what === 'isle') goAshore();
+  else if (place === 'shore') {
     const ny = 1 - (2 * (e.clientY - stageTop())) / innerHeight - view.shift;
     if (ny > -0.01) return;
     const d = -cam.y / (ny * view.tan);
@@ -706,21 +888,23 @@ const letGo = (e: PointerEvent) => {
 stage.addEventListener('pointerup', letGo);
 stage.addEventListener('pointercancel', letGo);
 addEventListener('wheel', (e) => {
-  if (root.classList.contains('plain') || !remote.isOn() || $('desk').contains(e.target as Node)) return;
+  if (site.inert || root.classList.contains('plain') || flying() || !remote.isOn() || $('desk').contains(e.target as Node)) return;
   const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   nudge(clamp(d * (e.deltaMode ? 24 : 1), -160, 160) * 0.004);
 }, { passive: true });
 addEventListener('keydown', (e) => {
-  if (root.classList.contains('plain') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (site.inert || root.classList.contains('plain') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && notes.some((n) => n.isOpen())) return notes.forEach((n) => n.close());
   if (remote.key(e)) {
     e.preventDefault();
     return;
   }
   if (!remote.isOn() || e.target instanceof HTMLSelectElement) return;
+  if (e.key === 'Escape' && place !== 'shore') return flying() ? hurry() : goAshore();
+  if (flying()) return;
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nudge(0.25);
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nudge(-0.25);
-  else if (e.key >= '1' && e.key <= '5') buttons[+e.key - 1].click();
+  else if (e.key >= '1' && e.key <= '5' && place === 'shore') buttons[+e.key - 1].click();
   else return;
   e.preventDefault();
 });
@@ -749,6 +933,11 @@ $('sound').addEventListener('click', toggleSound);
 
 /** Switches between the sundial and the plain page of text. */
 function setPlain(on: boolean) {
+  if (place !== 'shore') {
+    pickFrom();
+    setHome('');
+    land();
+  }
   root.classList.toggle('plain', on);
   sound.setOutdoors(!on);
   $('plain').textContent = on ? 'Back to the sundial' : 'Just the words';
@@ -806,11 +995,14 @@ const notes = [
   sundial(),
 ];
 $('volley').addEventListener('click', () => {
-  const h = ((1 - view.dark) / 2) * view.h;
+  const h = darkRow();
   portals.shoot(view.w * 0.17, h * 0.42);
   setTimeout(() => bow && portals.shoot(view.w * 0.5, h * 0.56), 500);
 });
 $('item95').addEventListener('click', () => (remote.isOpen() ? remote.close() : remote.open()));
+
+// the slots have their icons by now, which the deck borrows
+const things = stockDeck();
 
 /** The sixteen colors of the current frame. See {@link paletteAt} for their order. */
 let ink: RGB[] = [];
@@ -861,7 +1053,7 @@ function update(now: number, dt: number) {
   } else if (playing) hour = mod(hour + dt * 0.8, 24);
   else if (live) hour = clock();
 
-  sound.setCrickets(hour >= 21 || hour < 6);
+  sound.setCrickets((hour >= 21 || hour < 6) && place === 'shore');
 
   const f = face();
   let near = 0;
@@ -875,7 +1067,7 @@ function update(now: number, dt: number) {
     secretShown = false;
     showPage();
   }
-  const calm = touching && !held && !glide;
+  const calm = touching && !held && !glide && place === 'shore';
   rest = calm ? rest + dt : 0;
   if (rest > 1.1 && !seen[active] && aim < 0) sendCrow(active, false);
   seen.forEach((s, i) => (lit[i] += ((s ? 1 : 0) - lit[i]) * Math.min(1, dt * 3)));
@@ -888,12 +1080,22 @@ function update(now: number, dt: number) {
   steal(now);
   drawRelic();
   if (crow.perch < 5 && calm && aim < 0) flyTo(active);
-  if (crow.perch < 0) flyTo(active);
+  if (crow.perch < 0 && place === 'shore') flyTo(active);
   // the view holds still while the bow is out, so portals stay where they were put
   if (!bow) lean += ((still.matches ? 0 : leanTo) - lean) * Math.min(1, dt * 2.5);
   cam.x = lean;
+  moveCamera(now);
   portals.update(dt);
-  moveCrow(now, dt);
+  if (flying()) {
+    if (now - beaten > 300) {
+      beaten = now;
+      sound.flap();
+    }
+  } else {
+    const landing = crow.t < 1;
+    moveCrow(now, dt);
+    if (landing && crow.t === 1 && place === 'deck') sound.thud();
+  }
   peck(now);
   for (const d of dust) {
     d.life -= dt;
@@ -917,10 +1119,11 @@ function draw(now: number) {
   const u = (f - 6) / 12;
   const arc = Math.sin(Math.PI * u);
   const w = wake * wake * (3 - 2 * wake);
-  ink = paletteAt(hour, w).map((c) => c);
+  ink = paletteAt(hour, w, place === 'deck');
 
   const nx = (u * 2 - 1) * 0.86;
-  const ny = view.shift - 0.07 + arc * (project(0, 7.75, 0)[1] * (-2 / view.h) + 1 - view.shift + 0.09);
+  // at noon it lines up with the eye of the stone, as seen from the shore
+  const ny = view.shift - 0.07 + arc * ((7.75 - cam.y) / (cam.z * view.tan) + 0.09);
   sunX = ((nx + 1) / 2) * view.w;
   sunY = ((1 - ny) / 2) * view.h;
   const dx = nx * view.tan * (view.w / view.h);
@@ -930,16 +1133,41 @@ function draw(now: number) {
   const el = 0.1 + arc * 0.5;
 
   if (gl) {
-    gl.uniform2f(at.uRes, view.w, view.h);
-    gl.uniform1f(at.uTime, still.matches ? 40 : (now / 1000) % 4000);
-    gl.uniform1f(at.uTanV, view.tan);
-    gl.uniform1f(at.uShift, view.shift);
-    gl.uniform1f(at.uDark, view.dark);
-    gl.uniform3f(at.uCam, cam.x, cam.y, cam.z);
-    gl.uniform3f(at.uLight, Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-    gl.uniform1f(at.uKey, smooth(0.02, 0.24, arc));
+    const shared = (at: Uniforms) => {
+      gl.uniform2f(at.uRes, view.w, view.h);
+      gl.uniform1f(at.uTime, still.matches ? 40 : (now / 1000) % 4000);
+      gl.uniform1f(at.uTanV, shot.tan);
+      gl.uniform1f(at.uShift, shot.shift);
+      gl.uniform4f(at.uTurn, Math.cos(shot.yaw), Math.sin(shot.yaw), Math.cos(shot.roll), Math.sin(shot.roll));
+      gl.uniform3f(at.uCam, shot.x, shot.y, shot.z);
+      gl.uniform3f(at.uLight, Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+      gl.uniform1f(at.uKey, smooth(0.02, 0.24, arc));
+      gl.uniform1f(at.uMoon, night() ? 1 : 0);
+      gl.uniform1i(at.uNoise, 0);
+    };
+    const aboard = place === 'deck';
+    boat.draw(aboard ? 'deck' : 'ship', (at) => {
+      shared(at);
+      gl.uniform4f(at.uShip, ship.x, ship.z, ship.heading, ship.size);
+      gl.uniform4f(at.uDeck, deck.beam, deck.shift, deck.isle, deck.far);
+      gl.uniform1i(at.uProps, props().length / 4);
+      if (props().length) gl.uniform4fv(at.uProp, props());
+      const items = things.items(now, still.matches);
+      gl.uniform1i(at.uItems, items.length / 16);
+      if (items.length) gl.uniformMatrix4fv(at.uItem, false, items);
+      gl.uniform1i(at.uKit, 2);
+    });
+
+    const { prog, at } = picture;
+    gl.useProgram(prog);
+    shared(at);
+    gl.uniform1i(at.uBoat, 1);
+    gl.uniform1i(at.uKit, 2);
+    const [bx, by] = project(ship.x, 0, ship.z);
+    gl.uniform3f(at.uBoatAt, bx, view.h - by, aboard ? 0 : smooth(18, 60, depth(ship.x, ship.z)));
+    gl.uniform1f(at.uDark, shot.dark);
+    gl.uniform1f(at.uFade, shot.fade);
     gl.uniform3f(at.uDisk, dx / dl, dy / dl, -1 / dl);
-    gl.uniform1f(at.uMoon, night() ? 1 : 0);
     gl.uniform1f(at.uStars, (night() ? smooth(0.12, 0.45, arc) : 0) * (1 - w));
     gl.uniform1f(at.uWake, w);
     gl.uniform1fv(at.uLit, lit);
@@ -956,6 +1184,7 @@ function draw(now: number) {
   pen.clearRect(0, 0, view.w, view.h);
   pages.forEach((p, i) => {
     const [x, z] = stoneAt(i);
+    if (depth(x, z) < 4) return;
     const [cx, cy] = project(x, 1.95, z + 0.4);
     const jolt = shake[i] > 0.01 ? Math.round(Math.sin(now / 22) * shake[i] * 1.6) : 0;
     if (looks[look].tones.length) {
@@ -970,15 +1199,28 @@ function draw(now: number) {
     pen.fillStyle = tone(d.hot ? 15 : 8);
     pen.fillRect(Math.round(d.x), Math.round(d.y), 1, 1);
   }
-  if (!night() && !still.matches)
+  if (!night() && !still.matches) {
+    // gulls cross the picture as the resting camera sees it, but each has a place in the world
+    // between there and the ship, so a flying camera turns away from them and passes them by
+    const rest: Shot = place === 'deck' ? { ...shot, roll: 0, shift: deck.shift } : { ...ashore(), x: 0 };
     for (let i = 0; i < 4; i++) {
       const s = now / 1000 + i * 37;
       const x = mod(s * (2.6 + i * 0.3) + i * 90, view.w + 60) - 30;
-      const y = view.h * (0.5 - view.shift / 2) - 26 - i * 5 + Math.sin(s * 0.4) * 6;
+      const up = 26 + i * 5 - Math.sin(s * 0.4) * 6;
+      const away = 45 + i * 22;
+      const unit = (away * rest.tan * 2) / view.h;
+      const [gx, gz] = [rest.x + (x - view.w / 2) * unit, rest.z - away];
+      const near = depth(gx, gz);
+      if (near < 6) continue;
+      const [px, py] = project(gx, rest.y + up * unit, gz).map(Math.round);
       const flap = Math.sin(s * 0.7) > 0.2 ? 0 : Math.sin(s * 9) > 0 ? -1 : 1;
+      // two pixels to a wing at rest, and more as the camera comes closer
+      const wing = Math.round(2 * clamp(away / near, 1, 5));
       pen.fillStyle = tone(i > 1 ? 9 : 5);
-      for (const [a, b] of [[0, 0], [-1, 0], [1, 0], [-2, -1 - flap], [2, -1 - flap]]) pen.fillRect(Math.round(x) + a, Math.round(y) + b, 1, 1);
+      for (let a = -wing; a <= wing; a++)
+        pen.fillRect(px + a, py - Math.round((1 + flap) * Math.max(0, Math.abs(a) - wing / 2)), 1, 1);
     }
+  }
 
   portals.draw(pen, scene, now, (c) => css(toneOf(c)));
 
@@ -986,13 +1228,24 @@ function draw(now: number) {
   const cx = Math.round(crow.x) - 6;
   const cy = Math.round(crow.y) - 8;
   const rim = tone(night() ? 7 : 8);
-  drawSprite(pen, rows, cx, cy - 1, crow.left, { '#': rim, '+': rim, o: rim, v: rim });
-  drawSprite(pen, rows, cx, cy, crow.left, {
-    // paler over the dark ground by the inventory, where a black crow would vanish
-    ...(crow.y > ((1 - view.dark) / 2) * view.h ? { '#': tone(6), '+': tone(7) } : { '#': tone(0), '+': tone(6) }),
+  const edge = { '#': rim, '+': rim, o: rim, v: rim };
+  const feathers = {
+    // paler over the dark ground by the inventory or in the skull's eye, where a black crow would vanish
+    ...(crow.y > darkRow() || shot.fade > 0.4 ? { '#': tone(6), '+': tone(7) } : { '#': tone(0), '+': tone(6) }),
     o: tone(14), v: tone(7),
-  });
-  if (coin === 'stolen') {
+  };
+  // it comes aboard as large as the camera saw it, and shrinks as it flies on ahead
+  const near = place === 'deck' && crow.t < 0.8 && now - boarded < 3000 && !still.matches;
+  const big = near ? { span: arrival() * (1 - crow.t) + 13 * crow.t, bank: 0.2 * Math.sin(crow.t * 9), front: false } : flier;
+  if (big) {
+    const beat = Math.sin(now / 48);
+    drawFlier(pen, crow.x, crow.y - 1, big.span, beat, big.bank, big.front, edge);
+    drawFlier(pen, crow.x, crow.y, big.span, beat, big.bank, big.front, feathers);
+  } else {
+    drawSprite(pen, rows, cx, cy - 1, crow.left, edge);
+    drawSprite(pen, rows, cx, cy, crow.left, feathers);
+  }
+  if (coin === 'stolen' && !big) {
     const [bx, by] = crow.pose === 'sit' ? [12, 2] : crow.pose === 'peck' ? [11, 7] : [12, 5];
     pen.fillStyle = css(toneOf([1, 0.81, 0.25]));
     pen.fillRect(cx + (crow.left ? 11 - bx : bx), cy + by, 2, 2);
@@ -1002,6 +1255,9 @@ function draw(now: number) {
   set('--dark', tone(0));
   set('--light', tone(14));
   set('--ember', tone(15));
+  // name plates on the deck: its palest wood, with whichever ink can be read on it
+  set('--plate', tone(4));
+  set('--plate-ink', luma(toneOf(ink[4])) > 0.13 ? tone(0) : tone(14));
   set('--ember-text', luma(toneOf(ink[15])) > 0.13 ? tone(15) : tone(4));
   const portrait = view.w < view.h;
   const r = (night() ? 0.092 : 0.115) * view.h * 0.5 * view.px;
@@ -1045,10 +1301,10 @@ let counted = 0;
 function tick(now: number) {
   requestAnimationFrame(tick);
   if (root.classList.contains('plain')) return;
-  const quick = held || glide || playing || now - lastTouch < 300;
+  const quick = held || glide || playing || flying() || now - boarded < 2500 || now - lastTouch < 300;
   if (now - last < (quick ? 15 : 31)) return;
   const dt = Math.min(0.1, (now - last) / 1000);
-  if (++frames > 20 && !document.hidden) {
+  if (++frames > 20 && !document.hidden && !flying()) {
     slow = now - last > 55 ? slow + 1 : Math.max(0, slow - 1);
     if (slow > 24 && coarse < 2) {
       coarse++;
@@ -1069,29 +1325,45 @@ function tick(now: number) {
   }
 }
 
+/** Starts the day once the glass is broken, with whatever the address asks for. */
+const loaded = raiseGlass(() => {
+  if (root.classList.contains('plain')) return;
+  sound.setOutdoors(true);
+  if (!still.matches) glide = { from: hour, to: hour + mod(clock() - hour, 24), at: performance.now() + 300, ms: 3600, live: true };
+  if (place === 'deck') return $('deck').focus({ preventScroll: true });
+  if (remote.wanted()) remote.open();
+  notes.find((n) => n.wanted())?.open();
+});
+
 try {
   if (!gl) throw new Error('WebGL 2 is not available');
-  setup(gl);
+  await setup(gl);
+  loaded(0.8);
   addEventListener('resize', layout);
   layout();
   void document.fonts.ready.then(layout);
   if (!still.matches) {
-    const t = clock();
-    hour = mod(t - 5, 24);
-    glide = { from: hour, to: hour + 5, at: performance.now() + 300, ms: 3600, live: true };
+    // five hours early until then, so the sun can be seen to move
+    hour = mod(clock() - 5, 24);
+    live = false;
+  }
+  if (location.hash === '#deck') {
+    root.classList.add('away');
+    climbAboard();
   }
   requestAnimationFrame(tick);
-  if (remote.wanted()) remote.open();
-  notes.find((n) => n.wanted())?.open();
 } catch (err) {
   console.error(err);
   root.classList.add('noscene');
   setPlain(true);
 }
+// after the first frame is on the screen
+requestAnimationFrame(() => requestAnimationFrame(() => loaded(1)));
 if (import.meta.env.DEV)
   Object.assign(window, {
     dev: {
       set: (h: number) => { glide = undefined; live = false; hour = h; },
+      ship: (to: Partial<typeof ship> = {}) => { Object.assign(ship, to); layout(); return { ...ship, ready: boat.settled('ship') && boat.settled('deck') }; },
       seen: (n: number) => { for (let i = 0; i < n; i++) seen[i] = true; },
       state: () => ({ portals: portals.route(0, 0), door: crow.door, coin, earned, awake, crow: [crow.x * view.px, crow.y * view.px], perch: crow.perch, playing, hour, active, seen, links, wake, view, coarse }),
     },

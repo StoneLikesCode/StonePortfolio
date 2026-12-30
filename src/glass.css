@@ -1,0 +1,14 @@
+/* the black glass over the site until it is broken, drawn by glass.ts */
+#glass {
+  position: fixed; inset: 0; z-index: 1000; width: 100%; padding: 0; border: 0; overflow: hidden;
+  background: #000; color: #8ba5a8; font: 16px/1.4 DotGothic16, ui-monospace, monospace;
+  cursor: pointer; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#glass:focus-visible { outline: 0; }
+/* clear once the glass itself is drawn */
+#glass.up { background: none; }
+#glass span { position: absolute; inset: auto 0 12%; animation: appear .8s .5s steps(5) both; }
+#glass.falling { pointer-events: none; }
+#glass.falling span { display: none; }
+@keyframes appear { from { opacity: 0; } }
+@media (min-width: 2100px) and (min-height: 1300px) { #glass { font-size: 24px; } }

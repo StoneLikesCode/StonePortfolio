@@ -1,5 +1,5 @@
 import { ICONS, paint } from './icons95';
-import { flight, only } from './pocket';
+import { address, flight, only } from './pocket';
 import * as sound from './sound';
 
 /**
@@ -82,7 +82,7 @@ const KEYBOARD: Record<string, string> = {
 export function plugIn(tv: TV) {
   const desk = $('desk');
   const win = $('remote95');
-  const covered = ['stage', 'dial', 'pages', 'tools'].map($);
+  const covered = ['stage', 'dial', 'pages', 'deck', 'tools'].map($);
   let isOpen = false;
   let on = true;
   let opener: Element | null = null;
@@ -255,7 +255,7 @@ export function plugIn(tv: TV) {
     desk.scrollTop = 0;
     root.classList.add('remote');
     item.setAttribute('aria-pressed', 'true');
-    history.replaceState(null, '', HASH);
+    address(HASH.slice(1));
     win.focus({ preventScroll: true });
     trip.fly(true, () => {});
   }
@@ -275,7 +275,7 @@ export function plugIn(tv: TV) {
       desk.hidden = true;
       item.setAttribute('aria-pressed', 'false');
     });
-    history.replaceState(null, '', location.pathname + location.search);
+    address();
     if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
   }
 
