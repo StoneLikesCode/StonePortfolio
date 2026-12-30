@@ -8,8 +8,11 @@
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%23e9ae9a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23fff5dc' d='M9 2h4v4H9z'/%3E%3Cpath fill='%23191a26' d='M0 13h16v3H0zM5 4h1V3h3v10H5z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/src/style.css">
+<noscript><style>#glass { display: none; }</style></noscript>
 </head>
 <body>
+<!-- black glass over the site, which breaks on the third click. Its loading bar and words are in src/glass.ts -->
+<button id="glass" type="button"><span aria-live="polite"></span></button>
 <main>
   <div id="stage">
     <canvas id="scene" aria-hidden="true"></canvas>

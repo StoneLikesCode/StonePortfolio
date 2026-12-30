@@ -383,6 +383,31 @@ export function clink() {
   partial(a, 3136, a.currentTime + 0.07, 0.12, 0.6);
 }
 
+/** Plays glass cracking, harder with each hit from 0 to 2. */
+export function crack(hit: number) {
+  if (!on) return;
+  const a = start();
+  const t = a.currentTime;
+  burst(a, t, 0.04, 4200, 0.5 + hit * 0.15);
+  burst(a, t, 0.13 + hit * 0.04, 1300, 0.3 + hit * 0.12);
+  // the cracks run on in small ticks
+  for (let i = 0; i < 5 + hit * 3; i++) burst(a, t + 0.02 + Math.random() * 0.17, 0.012, 3000 + Math.random() * 4000, 0.16);
+  for (let i = 0; i < 3 + hit; i++) partial(a, 2400 + Math.random() * 3800, t, 0.03, 0.08 + Math.random() * 0.2);
+}
+
+/** Plays a sheet of glass falling to pieces. */
+export function shatter() {
+  if (!on || !ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, 0.3, 2600, 0.7);
+  burst(ac, t + 0.02, 0.7, 5600, 0.3);
+  burst(ac, t, 0.18, 170, 0.6);
+  for (let i = 0; i < 30; i++) {
+    const at = t + 0.05 + 1.2 * Math.random() ** 1.4;
+    partial(ac, 2100 + Math.random() * 5200, at, 0.012 + Math.random() * 0.03, 0.12 + Math.random() * 0.45);
+  }
+}
+
 /** Plays the click of a plastic button. */
 export function click() {
   if (!on) return;

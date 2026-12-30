@@ -20,6 +20,7 @@ ship and its deck have one each.
 | The pirate ship: hull, sails, flag and lanterns | `src/ship.frag` |
 | What is lying on its deck, and where | the `deck` section of `index.html` |
 | The deck itself, and the drawings for ambitions | `src/deck.frag`, `src/deck.ts`, `src/deck.css` |
+| The black glass in front, its loading bar, its words and how it breaks | `src/glass.ts`, `src/glass.css` |
 | The flight behind the crow: its path and its length | `src/voyage.ts` |
 | Crow and numerals, pixel by pixel | `src/sprites.ts` |
 | The notes the stones play, the wind, the waves and the crickets | `src/sound.ts` |
@@ -31,6 +32,7 @@ ship and its deck have one each.
 
 ## Things to find
 
+- The site opens behind black glass. Three clicks, wherever you like, and it falls.
 - Drag, scroll or use the arrow keys to move the sun. Keys 1 to 5 jump to a stone.
 - Click a stone to hear its note, the water to make ripples, or the crow to annoy it.
 - Let the shadow rest on all five stones. Then strike the tall one.

@@ -7,13 +7,15 @@ import { makePortals } from './portals';
 import { portalBow, sundial } from './projects';
 import { anchor, makeShip, ship } from './ship';
 import { plugIn } from './remote95';
-import { clamp, mod, smooth } from './maths';
+import { clamp, mod, pixelSize, smooth } from './maths';
+import { raiseGlass } from './glass';
 import { pickFrom, setHome } from './pocket';
 import { deck, deckPerch, onIsle, props, stockDeck } from './deck';
 import { chase, HOMEWARD, OUTWARD, type Point, type Shot } from './voyage';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const root = document.documentElement;
+const site = document.querySelector('main')!;
 const stage = $('stage');
 const scene = $<HTMLCanvasElement>('scene');
 const sprites = $<HTMLCanvasElement>('sprites');
@@ -245,8 +247,12 @@ function finish(g: WebGL2RenderingContext, prog: WebGLProgram) {
  *
  * @throws Error if the shader does not compile or link.
  */
-function setup(g: WebGL2RenderingContext) {
+async function setup(g: WebGL2RenderingContext) {
   const prog = start(g, frag);
+  // in the background where the browser can, so the glass in front cracks without a hitch
+  const later = g.getExtension('KHR_parallel_shader_compile');
+  if (!later) await new Promise((r) => setTimeout(r, 50)); // it will freeze, so let the loading bar be drawn first
+  while (later && !g.getProgramParameter(prog, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 16));
   picture = { prog, at: finish(g, prog) };
   const S = 256;
   let seed = 7;
@@ -298,14 +304,13 @@ const buttons = pages.map((page, i) => {
  * Fits the picture, title and text to the window.
  *
  * @remarks
- * Pixel size grows with the window so the composition stays the same on any screen.
- * The camera then frames the stones above the space that the longest page needs.
+ * The camera frames the stones above the space that the longest page needs.
  */
 function layout() {
   const W = innerWidth;
   const H = innerHeight;
   const tall = W < H;
-  view.px = Math.max(2, Math.round(tall ? W / (W < 600 ? 195 : 270) : Math.min(H / 290, W / 380))) + coarse;
+  view.px = pixelSize(W, H) + coarse;
   view.w = Math.ceil(W / view.px);
   view.h = Math.ceil(H / view.px);
   for (const c of [scene, sprites]) {
@@ -883,12 +888,12 @@ const letGo = (e: PointerEvent) => {
 stage.addEventListener('pointerup', letGo);
 stage.addEventListener('pointercancel', letGo);
 addEventListener('wheel', (e) => {
-  if (root.classList.contains('plain') || flying() || !remote.isOn() || $('desk').contains(e.target as Node)) return;
+  if (site.inert || root.classList.contains('plain') || flying() || !remote.isOn() || $('desk').contains(e.target as Node)) return;
   const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   nudge(clamp(d * (e.deltaMode ? 24 : 1), -160, 160) * 0.004);
 }, { passive: true });
 addEventListener('keydown', (e) => {
-  if (root.classList.contains('plain') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (site.inert || root.classList.contains('plain') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && notes.some((n) => n.isOpen())) return notes.forEach((n) => n.close());
   if (remote.key(e)) {
     e.preventDefault();
@@ -1320,29 +1325,40 @@ function tick(now: number) {
   }
 }
 
+/** Starts the day once the glass is broken, with whatever the address asks for. */
+const loaded = raiseGlass(() => {
+  if (root.classList.contains('plain')) return;
+  sound.setOutdoors(true);
+  if (!still.matches) glide = { from: hour, to: hour + mod(clock() - hour, 24), at: performance.now() + 300, ms: 3600, live: true };
+  if (place === 'deck') return $('deck').focus({ preventScroll: true });
+  if (remote.wanted()) remote.open();
+  notes.find((n) => n.wanted())?.open();
+});
+
 try {
   if (!gl) throw new Error('WebGL 2 is not available');
-  setup(gl);
+  await setup(gl);
+  loaded(0.8);
   addEventListener('resize', layout);
   layout();
   void document.fonts.ready.then(layout);
   if (!still.matches) {
-    const t = clock();
-    hour = mod(t - 5, 24);
-    glide = { from: hour, to: hour + 5, at: performance.now() + 300, ms: 3600, live: true };
+    // five hours early until then, so the sun can be seen to move
+    hour = mod(clock() - 5, 24);
+    live = false;
   }
-  requestAnimationFrame(tick);
-  if (remote.wanted()) remote.open();
-  notes.find((n) => n.wanted())?.open();
   if (location.hash === '#deck') {
     root.classList.add('away');
     climbAboard();
   }
+  requestAnimationFrame(tick);
 } catch (err) {
   console.error(err);
   root.classList.add('noscene');
   setPlain(true);
 }
+// after the first frame is on the screen
+requestAnimationFrame(() => requestAnimationFrame(() => loaded(1)));
 if (import.meta.env.DEV)
   Object.assign(window, {
     dev: {
