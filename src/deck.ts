@@ -4,6 +4,9 @@ import { pickFrom } from './pocket';
 const EYE = 5.4;
 const BACK = 9;
 
+/** Where the front of the mainmast is. As in deck.frag. */
+const MAST = -6.08;
+
 /** Drawings for things that are not projects. Name one in `data-icon`. Each is outlined in a dark shade of its own color. */
 const ART: Record<string, string[]> = {
   bottle: [
@@ -85,7 +88,7 @@ export function onDeck(x: number, y: number, z: number): [number, number] {
 }
 
 /** Where the crow settles: on the rail round the mast, or out on the side of the ship. */
-export const deckPerch = (out: boolean) => (out ? onDeck(-beamAt(-7.4), 1.4, -7.4) : onDeck(0.72, 1.24, -5.6));
+export const deckPerch = (out: boolean) => (out ? onDeck(-beamAt(-7.4), 1.4, -7.4) : onDeck(1.12, 1.24, -5.6));
 
 /** Whether a point in the picture is on the island with the standing stones. */
 export function onIsle(x: number, y: number) {
@@ -94,14 +97,17 @@ export function onIsle(x: number, y: number) {
   return Math.abs(u - deck.isle) < deck.far * 19 && v > deck.far * -4 && v < deck.far * 14;
 }
 
-/** What things can be put on. The numbers the shader knows them by are their places here. */
-const STANDS = ['planks', 'barrel', 'crate'];
+/** What things can be put on. The numbers the shader knows barrels and crates by are their places here. */
+const STANDS = ['planks', 'barrel', 'crate', 'mast'];
 
-/** How high things rest on each, and how large they are there. In a barrel they reach below its rim. */
-const HEIGHT = [0.02, 1.28, 1.5];
-const SIZE = [1.6, 1.75, 1.5];
+/** How high things rest on each, and how large they are there. In a barrel they reach below its rim, and on the mast they are nailed above the rail. */
+const HEIGHT = [0.02, 1.28, 1.5, 1.42];
+const SIZE = [1.6, 1.75, 1.5, 1.7];
 
-/** Things that lie flat on the planks. The rest stand up. */
+/** Where their names hang: how high, and how far in front of them. */
+const NAME = [[-0.1, 0.2], [0.6, 0.85], [0.98, 0.85], [1.12, 0.6]];
+
+/** Things that lie flat when they are on the planks. The rest stand up. */
 const FLAT = ['map'];
 
 /** Barrels and crates for the shader: x, z, kind and turn of each. */
@@ -163,7 +169,7 @@ export function stockDeck() {
   };
 
   const things = [...document.querySelectorAll<HTMLButtonElement>('.prop')].map((el, n) => {
-    const [across, forward] = el.dataset.at!.split(' ').map(Number);
+    const [across, forward] = (el.dataset.at ?? '0 0').split(' ').map(Number);
     const kind = Math.max(0, STANDS.indexOf(el.dataset.on ?? 'planks'));
     const tilt = Number(el.dataset.tilt ?? 0);
     const label = document.createElement('span');
@@ -203,11 +209,11 @@ export function stockDeck() {
     el.replaceChildren(label);
     el.setAttribute('aria-pressed', 'false');
 
-    // lying flat, leaning in a barrel, or standing up
+    // lying flat, leaning in a barrel, nailed to the mast, or standing up
     const rad = (tilt * Math.PI) / 180;
     const flat = !kind && FLAT.includes(el.dataset.icon!);
-    const [roll, pitch, yaw] = flat ? [0, -Math.PI / 2, -rad] : kind === 1 ? [-rad, -0.12, 0.25] : [0, -0.16, -rad];
-    const thick = flat ? 0.5 : 2; // in pixels of the drawing
+    const [roll, pitch, yaw] = flat ? [0, -Math.PI / 2, -rad] : kind === 1 ? [-rad, -0.12, 0.25] : kind === 3 ? [-rad, 0, 0] : [0, -0.16, -rad];
+    const thick = flat || kind === 3 ? 0.5 : 2; // in pixels of the drawing
     const unit = SIZE[kind] / 16;
     // how far the middle of the drawing is above its lowest corner
     const [right, up, front] = axes(roll, pitch, yaw);
@@ -248,9 +254,9 @@ export function stockDeck() {
         t.lift += (up - t.lift) * step;
         if (held && !t.note) return [];
         const sway = still ? 0 : Math.sin(now / 420) * t.lift;
-        // what lies flat tips up toward the camera as it rises
+        // what lies flat tips up toward the camera as it rises, and what is nailed up comes off the mast
         const turned = axes(t.roll, t.pitch + (t.flat ? 0.75 * t.lift : 0), t.yaw + sway * 0.22);
-        const middle = [t.x, HEIGHT[t.kind] + t.rest + t.lift * (t.flat ? 0.75 : 0.3), t.z];
+        const middle = [t.x, HEIGHT[t.kind] + t.rest + t.lift * (t.flat ? 0.75 : t.kind === 3 ? 0.06 : 0.3), t.z + (t.kind === 3 ? 0.3 * t.lift : 0)];
         const offset = turned.map((a, i) => [8, 8, t.thick / 2][i] - (a[0] * middle[0] + a[1] * middle[1] + a[2] * middle[2]) / t.unit);
         const extra = [t.thick, 0.12 * t.lift, n];
         return [0, 1, 2].flatMap((i) => [...turned.map((a) => a[i] / t.unit), extra[i]]).concat(offset, 1);
@@ -284,12 +290,14 @@ export function stockDeck() {
       // the nearest things lie just above the dark, and upright screens have room to spread the rest out
       const near = Math.min(0, BACK - EYE / ((deck.shift - deck.dark - 0.1) * deck.tan));
       for (const t of things) {
-        t.z = near - (t.forward - 4.2) * (tall ? 1.35 : 1);
+        t.z = t.kind === 3 ? MAST + 0.04 : near - (t.forward - 4.2) * (tall ? 1.35 : 1);
         t.x = t.across * (beamAt(t.z) - 0.5);
-        if (t.kind) stands.push(t.x, t.z, t.kind, t.tilt * 0.06);
+        if (t.kind === 1 || t.kind === 2) stands.push(t.x, t.z, t.kind, t.tilt * 0.06);
         // the button covers the thing, and its name hangs below or on the front of what it stands on
         const [px, py] = onDeck(t.x, HEIGHT[t.kind] + t.rest, t.z);
-        const [, name] = t.kind ? onDeck(t.x, t.kind === 1 ? 0.6 : 0.98, t.z + 0.85) : onDeck(t.x, -0.1, t.z + (t.flat ? SIZE[0] / 2 : 0.2));
+        const [high, before] = NAME[t.kind];
+        // an upright screen is too narrow for the name on the mast to be level with those beside it
+        const name = onDeck(t.x, high, t.z + (t.flat ? SIZE[0] / 2 : before))[1] + (t.kind === 3 && tall ? 24 / view.px : 0);
         const size = Math.max(44, ((t.unit * 8 * deck.h) / ((BACK - t.z) * deck.tan)) * view.px);
         t.el.style.cssText = `left:${px * view.px}px;top:${py * view.px}px;width:${size}px;height:${size}px;`
           + `z-index:${Math.round(100 + t.z * 5)};--name:${(name - py) * view.px + size / 2}px`;
